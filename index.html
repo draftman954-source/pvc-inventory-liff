@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ระบบเบิกอุปกรณ์ประปา PVC</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <style>
+    body { font-family: 'Noto Sans Thai', 'Sarabun', sans-serif; background: #f1f5f9; color: #0f172a; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    canvas.sig-canvas { width: 100%; height: 155px; touch-action: none; display: block; }
+    .tab-btn.active { background: #0f766e; color: #fff; border-color: #0f766e; }
+  </style>
+</head>
+<body class="pb-10">
+
+  <!-- Loading Overlay -->
+  <div id="loading" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex flex-col items-center justify-center text-white">
+    <div class="w-10 h-10 border-4 border-white/30 border-t-emerald-400 rounded-full animate-spin"></div>
+    <p id="loading-text" class="mt-3 text-sm font-medium">กำลังเชื่อมต่อระบบ...</p>
+  </div>
+
+  <!-- Toast Alert -->
+  <div id="toast" class="fixed top-3 left-1/2 -translate-x-1/2 z-50 hidden max-w-[92%] px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg text-white"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-teal-700 text-white shadow-md">
+    <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <h1 id="hdr-title" class="font-bold text-base truncate">ระบบเบิกอุปกรณ์ประปา PVC</h1>
+        <p id="hdr-user" class="text-xs text-teal-100 truncate">กำลังตรวจสอบสิทธิ์...</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="hdr-role" class="hidden px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20"></span>
+        <button onclick="reloadAll()" class="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs">รีเฟรช</button>
+      </div>
+    </div>
+    <!-- Role-Based Navigation Bar -->
+    <nav id="nav-bar" class="hidden bg-white border-b border-slate-200">
+      <div id="nav-items" class="max-w-xl mx-auto px-2 py-2 flex gap-1.5 overflow-x-auto no-scrollbar"></div>
+    </nav>
+  </header>
+
+  <main class="max-w-xl mx-auto px-3 pt-3 space-y-3">
+
+    <!-- Screen: Setup / Registration / Pending / Inactive -->
+    <section id="screen-gate" class="hidden bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4"></section>
+
+    <!-- TAB 1: WITHDRAW (ช่างเบิก + Admin) -->
+    <section id="tab-withdraw" class="tab-panel hidden space-y-3">
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-2.5">
+        <div class="flex gap-2">
+          <input id="w-search" type="text" oninput="renderWithdrawCatalog()" placeholder="ค้นหาชื่อ / ขนาด / รหัส SKU..." class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-teal-600" />
+          <button type="button" onclick="scanQrSku()" class="px-3 py-2 rounded-xl bg-teal-50 text-teal-700 border border-teal-200 text-xs font-semibold shrink-0">📷 สแกน QR</button>
+        </div>
+        <div id="w-catalog" class="max-h-64 overflow-y-auto divide-y divide-slate-100"></div>
+      </div>
+
+      <!-- Cart -->
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-2">
+        <div class="flex justify-between items-center">
+          <h2 class="font-bold text-sm text-slate-800">รายการที่เลือกเบิก (<span id="w-cart-count">0</span>)</h2>
+          <button type="button" onclick="clearCart()" class="text-xs text-rose-600">ล้างตะกร้า</button>
+        </div>
+        <div id="w-cart-list" class="space-y-1.5 text-sm text-slate-600"></div>
+        <div id="w-cart-summary" class="hidden pt-2 border-t border-slate-100 text-xs space-y-1"></div>
+      </div>
+
+      <!-- Job Info, GPS & Distance -->
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-3">
+        <h2 class="font-bold text-sm text-slate-800">ข้อมูลหน้างาน & ระยะทาง</h2>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-xs text-slate-500">สถานที่ / จุดซ่อม *</label>
+            <input id="w-location" type="text" placeholder="เช่น ซ่อมท่อเมน หมู่ 3" class="w-full mt-0.5 px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-500">เลขรับแจ้งซ่อม</label>
+            <input id="w-workorder" type="text" placeholder="ถ้ามี" class="w-full mt-0.5 px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="text-xs text-slate-500">หมวดงาน / งบประมาณ</label>
+            <select id="w-budget" class="w-full mt-0.5 px-2.5 py-2 text-sm border border-slate-300 rounded-xl bg-white">
+              <option value="ซ่อมบำรุงปกติ">ซ่อมบำรุงปกติ</option>
+              <option value="เหตุฉุกเฉิน">เหตุฉุกเฉิน</option>
+              <option value="ขยายเขตประปา">ขยายเขตประปา</option>
+              <option value="งานโครงการ">งานโครงการ</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs text-slate-500">รถที่ใช้เดินทาง</label>
+            <select id="w-vehicle" class="w-full mt-0.5 px-2.5 py-2 text-sm border border-slate-300 rounded-xl bg-white"></select>
+          </div>
+        </div>
+
+        <!-- GPS + Round-trip Distance -->
+        <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slate-700">พิกัด GPS & ระยะทางไป–กลับ</span>
+            <button type="button" onclick="captureGpsAndDistance()" class="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-medium">📍 ดึงพิกัดคำนวณระยะ</button>
+          </div>
+          <p id="w-gps-info" class="text-xs text-slate-500">ยังไม่ได้ดึงพิกัดหน้างาน</p>
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <div>
+              <label class="text-[11px] text-slate-500">เลขไมล์ออก</label>
+              <input id="w-odo-start" type="number" oninput="updateFuelPreview()" placeholder="กม." class="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-500">เลขไมล์กลับ</label>
+              <input id="w-odo-end" type="number" oninput="updateFuelPreview()" placeholder="กม." class="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-500">รหัสทริป (ถ้าออกร่วม)</label>
+              <input id="w-trip" type="text" placeholder="TR-..." class="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-xs text-teal-700 font-medium cursor-pointer underline">
+              🤖 ถ่ายรูปหน้าปัดให้ AI อ่านเลขไมล์กลับ
+              <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleOdoPhoto(event)" />
+            </label>
+            <span id="w-fuel-preview" class="text-xs font-semibold text-amber-700"></span>
+          </div>
+        </div>
+
+        <!-- Photo Before -->
+        <div class="space-y-1.5">
+          <div class="flex justify-between items-center">
+            <label class="text-xs font-semibold text-slate-700">รูปหน้างานก่อนซ่อม (ย่อภาพ + ลายน้ำอัตโนมัติ)</label>
+            <span id="w-photo-req-badge" class="hidden text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium">แนะนำ/บังคับแนบรูป</span>
+          </div>
+          <input id="w-photo-input" type="file" accept="image/*" onchange="handleBeforePhoto(event)" class="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-teal-50 file:text-teal-700 file:font-semibold" />
+          <img id="w-photo-preview" class="hidden w-full max-h-48 object-cover rounded-xl border border-slate-200" />
+        </div>
+
+        <div>
+          <label class="text-xs text-slate-500">หมายเหตุเพิ่มเติม</label>
+          <input id="w-note" type="text" placeholder="เช่น ซ่อมฉุกเฉิน หรือ บันทึกย้อนหลัง" class="w-full mt-0.5 px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+        </div>
+      </div>
+
+      <!-- Signature Pad -->
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-2">
+        <div class="flex justify-between items-center">
+          <h2 class="font-bold text-sm text-slate-800">ลงลายมือชื่อผู้เบิก *</h2>
+          <button type="button" onclick="reqSigPad && reqSigPad.clear()" class="text-xs text-slate-500 underline">ล้างลายเซ็น</button>
+        </div>
+        <div class="border-2 border-dashed border-slate-300 rounded-xl bg-white overflow-hidden">
+          <canvas id="req-sig-canvas" class="sig-canvas"></canvas>
+        </div>
+        <button id="btn-submit-withdraw" type="button" onclick="submitWithdraw()" class="w-full py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm shadow">
+          ยืนยันเบิกอุปกรณ์ & สร้างใบเบิก PDF
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 2: RETURN -->
+    <section id="tab-return" class="tab-panel hidden bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+      <h2 class="font-bold text-sm text-slate-800">คืนอุปกรณ์เหลือ / ซากชำรุด</h2>
+      <div>
+        <label class="text-xs text-slate-500">เลือกเลขที่ใบเบิกอ้างอิง</label>
+        <select id="ret-doc" onchange="renderReturnItems()" class="w-full mt-1 px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"></select>
+      </div>
+      <div id="ret-items" class="space-y-2"></div>
+      <input id="ret-note" type="text" placeholder="หมายเหตุการคืน เช่น เหลือจากงานซ่อม / วาล์วเก่าชำรุด" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+      <button type="button" onclick="submitReturn()" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold text-sm">บันทึกการคืนอุปกรณ์</button>
+    </section>
+
+    <!-- TAB 3: ATTACH AFTER PHOTO -->
+    <section id="tab-photo" class="tab-panel hidden bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+      <h2 class="font-bold text-sm text-slate-800">แนบรูปปิดงาน (หลังซ่อม)</h2>
+      <div>
+        <label class="text-xs text-slate-500">เลือกใบเบิกที่ต้องการแนบรูปปิดงาน</label>
+        <select id="ph-doc" class="w-full mt-1 px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"></select>
+      </div>
+      <input id="ph-input" type="file" accept="image/*" onchange="handleAfterPhoto(event)" class="block w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-teal-50 file:text-teal-700 file:font-semibold" />
+      <img id="ph-preview" class="hidden w-full max-h-56 object-cover rounded-xl border border-slate-200" />
+      <button type="button" onclick="submitAfterPhoto()" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold text-sm">อัปโหลดรูปปิดงาน</button>
+    </section>
+
+    <!-- TAB 4: HISTORY & PDF -->
+    <section id="tab-history" class="tab-panel hidden space-y-2.5"></section>
+
+    <!-- TAB 5: READ-ONLY STOCK -->
+    <section id="tab-stock" class="tab-panel hidden space-y-2.5">
+      <input id="st-search" type="text" oninput="renderStockTab()" placeholder="ค้นหาอุปกรณ์ในคลัง..." class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl" />
+      <div id="st-list" class="space-y-2"></div>
+    </section>
+
+    <!-- TAB 6: APPROVE 2-PARTY (ADMIN) -->
+    <section id="tab-approve" class="tab-panel hidden space-y-3">
+      <div id="app-list" class="space-y-2.5"></div>
+      <div id="app-sign-box" class="hidden bg-white rounded-2xl p-4 shadow-sm border-2 border-teal-600 space-y-3">
+        <div class="flex justify-between items-center">
+          <h3 class="font-bold text-sm text-teal-800">อนุมัติใบเบิก: <span id="app-selected-doc"></span></h3>
+          <button type="button" onclick="closeApproveBox()" class="text-xs text-slate-500">ปิด</button>
+        </div>
+        <div id="app-detail" class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl space-y-1"></div>
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-semibold">ลายเซ็นผู้อนุมัติ (Admin) *</span>
+          <button type="button" onclick="admSigPad && admSigPad.clear()" class="text-xs text-slate-500 underline">ล้างลายเซ็น</button>
+        </div>
+        <div class="border-2 border-dashed border-slate-300 rounded-xl bg-white overflow-hidden">
+          <canvas id="adm-sig-canvas" class="sig-canvas"></canvas>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="submitApprove(true)" class="py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-sm">✅ อนุมัติ & เจน PDF</button>
+          <button type="button" onclick="submitApprove(false)" class="py-2.5 rounded-xl bg-rose-600 text-white font-bold text-sm">❌ ไม่อนุมัติ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: RECEIVE MULTI-UOM (ADMIN) -->
+    <section id="tab-receive" class="tab-panel hidden bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+      <h2 class="font-bold text-sm text-slate-800">รับของเข้าคลัง (รองรับ Multi-UOM)</h2>
+      <div>
+        <label class="text-xs text-slate-500">เลือกอุปกรณ์</label>
+        <select id="rec-sku" onchange="updateReceivePreview()" class="w-full mt-1 px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"></select>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs text-slate-500">หน่วยที่รับเข้า</label>
+          <select id="rec-unit-mode" onchange="updateReceivePreview()" class="w-full mt-1 px-2.5 py-2 text-sm border border-slate-300 rounded-xl bg-white">
+            <option value="purchase">หน่วยซื้อ (ลัง/กล่อง/มัด)</option>
+            <option value="base">หน่วยเบิกย่อย</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-xs text-slate-500">จำนวนที่รับเข้า</label>
+          <input id="rec-qty" type="number" min="1" value="1" oninput="updateReceivePreview()" class="w-full mt-1 px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+        </div>
+      </div>
+      <p id="rec-preview" class="text-xs font-semibold text-teal-700 bg-teal-50 p-2.5 rounded-xl"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs text-slate-500">ต้นทุนต่อหน่วยเบิก (บาท)</label>
+          <input id="rec-cost" type="number" step="0.01" placeholder="เว้นว่าง=ใช้ราคาเดิม" class="w-full mt-1 px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-500">เลขที่ใบสั่งซื้อ / ใบส่งของ</label>
+          <input id="rec-po" type="text" placeholder="PO-..." class="w-full mt-1 px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+        </div>
+      </div>
+      <input id="rec-note" type="text" placeholder="หมายเหตุ / ร้านค้า" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+      <button type="button" onclick="submitReceive()" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold text-sm">บันทึกรับของเข้าสต็อก</button>
+    </section>
+
+    <!-- TAB 8: LEDGER, VOID & CSV (ADMIN) -->
+    <section id="tab-ledger" class="tab-panel hidden space-y-3">
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-2.5">
+        <h2 class="font-bold text-sm text-rose-700">ยกเลิกใบเบิกแบบกลับรายการ (Void & Reverse)</h2>
+        <select id="void-doc" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white"></select>
+        <input id="void-reason" type="text" placeholder="ระบุเหตุผลที่ยกเลิก *" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl" />
+        <button type="button" onclick="submitVoid()" class="w-full py-2 rounded-xl bg-rose-600 text-white font-bold text-xs">ยืนยันยกเลิกและคืนสต็อก</button>
+      </div>
+      <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-2">
+        <div class="flex justify-between items-center">
+          <h2 class="font-bold text-sm text-slate-800">บัญชีเคลื่อนไหวพัสดุ (Ledger)</h2>
+          <button type="button" onclick="exportLedgerCsv()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold">📥 ส่งออก CSV</button>
+        </div>
+        <div id="ledger-list" class="max-h-96 overflow-y-auto divide-y divide-slate-100 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- TAB 9: HEATMAP (ADMIN) -->
+    <section id="tab-heatmap" class="tab-panel hidden bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-2.5">
+      <div class="flex justify-between items-center">
+        <h2 class="font-bold text-sm text-slate-800">แผนที่ความร้อนจุดซ่อมท่อ (Heatmap)</h2>
+        <span id="hm-count" class="text-xs text-slate-500"></span>
+      </div>
+      <div id="heatmap-el" class="w-full h-80 rounded-xl overflow-hidden border border-slate-200 z-10"></div>
+      <p class="text-[11px] text-slate-500">จุดสีส้ม-แดงคือบริเวณที่มีการเบิกอุปกรณ์ซ่อมบ่อย (ดึงจากพิกัด GPS ที่แนบในใบเบิก)</p>
+    </section>
+
+    <!-- TAB 10: USERS (ADMIN) -->
+    <section id="tab-users" class="tab-panel hidden space-y-2.5"></section>
+
+    <!-- TAB 11: CONFIG (ADMIN) -->
+    <section id="tab-config" class="tab-panel hidden bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+      <h2 class="font-bold text-sm text-slate-800">ตั้งค่าระบบ (Config)</h2>
+      <div id="cfg-form" class="space-y-2.5 text-sm"></div>
+      <button type="button" onclick="submitConfig()" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold text-sm">บันทึกการตั้งค่า</button>
+    </section>
+
+  </main>
+
+  <script>
+    /* =====================================================================
+     * ตั้งค่า 2 ค่านี้ก่อนอัปขึ้น GitHub Pages (ห้ามใส่ Token หรือ API Key ที่นี่)
+     * ===================================================================== */
+    const APP_CONFIG = {
+      LIFF_ID: 'ใส่_LIFF_ID_จากลำดับที่_4_ที่นี่',
+      GAS_URL: 'ใส่_URL_เว็บแอป_ลงท้าย_/exec_จากลำดับที่_3_ที่นี่'
+    };
+
+    const state = {
+      userId: '', displayName: '', pictureUrl: '',
+      config: {}, user: null,
+      inventory: [], vehicles: [], requisitions: [], reqItems: [], ledger: [], users: [],
+      cart: {}, gps: null, dist: null,
+      photoBeforeBase64: '', photoOdoBase64: '', photoAfterBase64: '',
+      activeTab: '', approvingDocNo: '',
+      leafletMap: null
+    };
+
+    let reqSigPad = null;
+    let admSigPad = null;
+
+    /* ==================== STARTUP & LIFF INIT ==================== */
+    window.addEventListener('DOMContentLoaded', async () => {
+      if (APP_CONFIG.LIFF_ID.includes('ใส่_') || APP_CONFIG.GAS_URL.includes('ใส่_')) {
+        hideLoading();
+        showGate(`
+          <h2 class="font-bold text-base text-amber-700">ยังไม่ได้ตั้งค่า LIFF_ID และ GAS_URL</h2>
+          <p class="text-sm text-slate-600">เปิดไฟล์ <code class="bg-slate-100 px-1 rounded">index.html</code> แล้วกรอกค่าในบล็อก <code class="bg-slate-100 px-1 rounded">APP_CONFIG</code> ก่อนใช้งานครับ</p>
+        `);
+        return;
+      }
+
+      try {
+        setLoading('กำลังเชื่อมต่อ LINE LIFF...');
+        await liff.init({ liffId: APP_CONFIG.LIFF_ID });
+        if (!liff.isLoggedIn()) {
+          liff.login({ redirectUri: window.location.href });
+          return;
+        }
+        const profile = await liff.getProfile();
+        state.userId = profile.userId;
+        state.displayName = profile.displayName || '';
+        state.pictureUrl = profile.pictureUrl || '';
+        loadDraftCart();
+        await reloadAll();
+      } catch (err) {
+        hideLoading();
+        showGate(`<h2 class="font-bold text-rose-700">เชื่อมต่อ LIFF ไม่สำเร็จ</h2><p class="text-xs text-slate-600 mt-1">${escapeHtml(err.message || err)}</p>`);
+      }
+    });
+
+    async function reloadAll() {
+      setLoading('กำลังโหลดข้อมูลคลังพัสดุ...');
+      try {
+        const res = await apiCall({ action: 'init', userId: state.userId });
+        if (res.status !== 'success') throw new Error(res.message || 'โหลดข้อมูลไม่สำเร็จ');
+
+        state.config = res.config || {};
+        state.user = res.user || null;
+        document.getElementById('hdr-title').textContent = state.config.SYSTEM_NAME || 'ระบบเบิกอุปกรณ์ประปา PVC';
+
+        // ตรวจสถานะการลงทะเบียน / สิทธิ์การใช้งาน
+        if (!state.user) {
+          hideLoading();
+          renderRegisterScreen();
+          return;
+        }
+        if (state.user.Status === 'PENDING') {
+          hideLoading();
+          showGate(`
+            <h2 class="font-bold text-base text-amber-700">⏳ บัญชีของคุณรออนุมัติสิทธิ์</h2>
+            <p class="text-sm text-slate-600">ชื่อที่ลงทะเบียน: <b>${escapeHtml(state.user.Full_Name)}</b></p>
+            <p class="text-xs text-slate-500">กรุณาแจ้ง Admin อนุมัติในเมนู "จัดการผู้ใช้"</p>
+            <div class="p-2.5 bg-slate-100 rounded-xl text-xs break-all">User ID: <b>${escapeHtml(state.userId)}</b></div>
+          `);
+          return;
+        }
+        if (state.user.Status !== 'ACTIVE') {
+          hideLoading();
+          showGate(`<h2 class="font-bold text-rose-700">บัญชีถูกระงับสิทธิ์การใช้งาน</h2><p class="text-sm text-slate-600">กรุณาติดต่อ Admin ผู้ดูแลระบบ</p>`);
+          return;
+        }
+
+        state.inventory = res.inventory || [];
+        state.vehicles = res.vehicles || [];
+        state.requisitions = res.requisitions || [];
+        state.reqItems = res.reqItems || [];
+        state.ledger = res.ledger || [];
+        state.users = res.users || [];
+
+        document.getElementById('screen-gate').classList.add('hidden');
+        document.getElementById('hdr-user').textContent = `${state.user.Full_Name} (${state.user.Position || ''})`;
+        const roleBadge = document.getElementById('hdr-role');
+        roleBadge.textContent = state.user.Role === 'Admin' ? '🛡️ Admin' : '🔧 ช่างเบิก';
+        roleBadge.classList.remove('hidden');
+
+        buildNavBar();
+
+        // อ่านพารามิเตอร์ ?tab=... และ ?sku=... จาก Rich Menu หรือ QR หน้าชั้นวาง
+        const params = new URLSearchParams(window.location.search);
+        const reqSku = params.get('sku');
+        if (reqSku) addSkuToCart(reqSku);
+
+        const defaultTab = state.user.Role === 'Admin' ? 'approve' : 'withdraw';
+        const targetTab = state.activeTab || params.get('tab') || defaultTab;
+        switchTab(targetTab);
+      } catch (err) {
+        toast(err.message || 'เกิดข้อผิดพลาดในการโหลดข้อมูล', true);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function renderRegisterScreen() {
+      document.getElementById('hdr-user').textContent = 'ผู้ใช้งานใหม่ (ยังไม่ลงทะเบียน)';
+      showGate(`
+        <h2 class="font-bold text-base text-teal-800">ลงทะเบียนเข้าใช้งานระบบคลัง PVC</h2>
+        <p class="text-xs text-slate-500">ระบบจะบันทึกชื่อและ LINE User ID เพื่อยืนยันตัวตนในการเบิก-คืนอุปกรณ์เท่านั้น</p>
+        <div class="space-y-2.5 text-sm">
+          <div><label class="text-xs text-slate-500">ชื่อ-นามสกุลจริง *</label><input id="reg-name" type="text" value="${escapeHtml(state.displayName)}" class="w-full mt-0.5 px-3 py-2 border border-slate-300 rounded-xl" /></div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="text-xs text-slate-500">ชื่อเล่น</label><input id="reg-nick" type="text" class="w-full mt-0.5 px-3 py-2 border border-slate-300 rounded-xl" /></div>
+            <div><label class="text-xs text-slate-500">เบอร์โทร</label><input id="reg-phone" type="tel" class="w-full mt-0.5 px-3 py-2 border border-slate-300 rounded-xl" /></div>
+          </div>
+          <div><label class="text-xs text-slate-500">ตำแหน่ง</label><input id="reg-pos" type="text" value="ช่างซ่อมประปา" class="w-full mt-0.5 px-3 py-2 border border-slate-300 rounded-xl" /></div>
+          <button type="button" onclick="submitRegister()" class="w-full py-2.5 rounded-xl bg-teal-700 text-white font-bold">ส่งคำขอลงทะเบียน</button>
+        </div>
+      `);
+    }
+
+    async function submitRegister() {
+      const fullName = document.getElementById('reg-name').value.trim();
+      if (!fullName) return toast('กรุณากรอกชื่อ-นามสกุล', true);
+      setLoading('กำลังส่งคำขอลงทะเบียน...');
+      try {
+        const res = await apiCall({
+          action: 'register',
+          userId: state.userId,
+          fullName,
+          nickname: document.getElementById('reg-nick').value.trim(),
+          phone: document.getElementById('reg-phone').value.trim(),
+          position: document.getElementById('reg-pos').value.trim()
+        });
+        if (res.status !== 'success') throw new Error(res.message);
+        toast(res.message || 'ส่งคำขอแล้ว');
+        await reloadAll();
+      } catch (err) {
+        toast(err.message, true);
+      } finally { hideLoading(); }
+    }
+
+    /* ==================== NAVIGATION ==================== */
+    function buildNavBar() {
+      const isAdmin = state.user.Role === 'Admin';
+      const pendingApprove = state.requisitions.filter(r => r.Status === 'PENDING_APPROVAL').length;
+      const pendingUsers = state.users.filter(u => u.Status === 'PENDING').length;
+
+      const tabs = isAdmin ? [
+        { id: 'approve', label: `อนุมัติ${pendingApprove ? ` (${pendingApprove})` : ''}` },
+        { id: 'receive', label: 'รับของเข้า' },
+        { id: 'ledger', label: 'Ledger/Void' },
+        { id: 'heatmap', label: 'แผนที่จุดซ่อม' },
+        { id: 'users', label: `ผู้ใช้${pendingUsers ? ` (${pendingUsers})` : ''}` },
+        { id: 'config', label: 'ตั้งค่า' },
+        { id: 'withdraw', label: 'เบิกของ' },
+        { id: 'return', label: 'คืนของ' },
+        { id: 'history', label: 'ประวัติ/PDF' }
+      ] : [
+        { id: 'withdraw', label: 'เบิกอุปกรณ์' },
+        { id: 'return', label: 'คืนของเหลือ' },
+        { id: 'photo', label: 'แนบรูปปิดงาน' },
+        { id: 'history', label: 'ประวัติ/PDF' },
+        { id: 'stock', label: 'เช็กสต็อก' }
+      ];
+
+      document.getElementById('nav-bar').classList.remove('hidden');
+      document.getElementById('nav-items').innerHTML = tabs.map(t =>
+        `<button id="nav-${t.id}" type="button" onclick="switchTab('${t.id}')" class="tab-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border border-slate-200 text-slate-600">${t.label}</button>`
+      ).join('');
+    }
+
+    function switchTab(tabId) {
+      const isAdmin = state.user && state.user.Role === 'Admin';
+      const adminOnly = ['approve', 'receive', 'ledger', 'heatmap', 'users', 'config'];
+      if (!isAdmin && adminOnly.includes(tabId)) tabId = 'withdraw';
+
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+
+      const panel = document.getElementById('tab-' + tabId);
+      if (panel) panel.classList.remove('hidden');
+      const btn = document.getElementById('nav-' + tabId);
+      if (btn) btn.classList.add('active');
+
+      if (tabId === 'withdraw') {
+        populateVehicles();
+        renderWithdrawCatalog();
+        renderCart();
+        requestAnimationFrame(() => initSigPad('req'));
+      } else if (tabId === 'return') renderReturnTab();
+      else if (tabId === 'photo') renderPhotoTab();
+      else if (tabId === 'history') renderHistoryTab();
+      else if (tabId === 'stock') renderStockTab();
+      else if (tabId === 'approve') renderApproveTab();
+      else if (tabId === 'receive') renderReceiveTab();
+      else if (tabId === 'ledger') renderLedgerTab();
+      else if (tabId === 'heatmap') requestAnimationFrame(renderHeatmapTab);
+      else if (tabId === 'users') renderUsersTab();
+      else if (tabId === 'config') renderConfigTab();
+    }
+
+    /* ==================== TAB 1: WITHDRAW ==================== */
+    function populateVehicles() {
+      const sel = document.getElementById('w-vehicle');
+      sel.innerHTML = `<option value="">-- ไม่ระบุรถ --</option>` + state.vehicles.map(v =>
+        `<option value="${escapeHtml(v.Vehicle_ID)}">${escapeHtml(v.Vehicle_ID)} - ${escapeHtml(v.Vehicle_Name)}</option>`
+      ).join('');
+    }
+
+    function renderWithdrawCatalog() {
+      const q = (document.getElementById('w-search').value || '').toLowerCase();
+      const filtered = state.inventory.filter(i =>
+        (`${i.SKU} ${i.Item_Name} ${i.Size_Class} ${i.Bin_Location}`).toLowerCase().includes(q)
+      );
+      document.getElementById('w-catalog').innerHTML = filtered.map(i => {
+        const inCart = state.cart[i.SKU] || 0;
+        const low = Number(i.Current_Stock) <= Number(i.Reorder_Point);
+        return `
+          <div class="py-2 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(i.Item_Name)}</p>
+              <p class="text-[11px] text-slate-500">
+                ${escapeHtml(i.SKU)} · ช่อง ${escapeHtml(i.Bin_Location || '-')} ·
+                <span class="${low ? 'text-rose-600 font-bold' : 'text-teal-700 font-semibold'}">เหลือ ${i.Current_Stock} ${escapeHtml(i.Base_Unit)}</span>
+                ${i.Require_Approval === 'YES' ? '<span class="ml-1 px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded">ต้องอนุมัติ</span>' : ''}
+              </p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${inCart > 0 ? `<button type="button" onclick="changeCart('${escapeJs(i.SKU)}', -1)" class="w-7 h-7 rounded-lg bg-slate-100 font-bold">-</button><span class="w-6 text-center text-sm font-bold">${inCart}</span>` : ''}
+              <button type="button" onclick="changeCart('${escapeJs(i.SKU)}', 1)" class="w-7 h-7 rounded-lg bg-teal-600 text-white font-bold">+</button>
+            </div>
+          </div>`;
+      }).join('') || '<p class="text-xs text-slate-400 py-3 text-center">ไม่พบรายการอุปกรณ์</p>';
+    }
+
+    function addSkuToCart(sku) {
+      const item = state.inventory.find(i => i.SKU === sku);
+      if (!item) return;
+      changeCart(sku, 1);
+      toast(`เพิ่ม ${item.Item_Name} เข้าตะกร้าแล้ว`);
+    }
+
+    function changeCart(sku, delta) {
+      const item = state.inventory.find(i => i.SKU === sku);
+      if (!item) return;
+      const next = (state.cart[sku] || 0) + delta;
+      if (next <= 0) delete state.cart[sku];
+      else if (next > Number(item.Current_Stock)) return toast(`สต็อกไม่พอ (เหลือ ${item.Current_Stock} ${item.Base_Unit})`, true);
+      else state.cart[sku] = next;
+      saveDraftCart();
+      renderWithdrawCatalog();
+      renderCart();
+    }
+
+    function clearCart() {
+      state.cart = {};
+      saveDraftCart();
+      renderWithdrawCatalog();
+      renderCart();
+    }
+
+    function renderCart() {
+      const keys = Object.keys(state.cart);
+      document.getElementById('w-cart-count').textContent = keys.length;
+      const listEl = document.getElementById('w-cart-list');
+      const sumEl = document.getElementById('w-cart-summary');
+      const photoBadge = document.getElementById('w-photo-req-badge');
+
+      if (!keys.length) {
+        listEl.innerHTML = '<p class="text-xs text-slate-400">ยังไม่ได้เลือกรายการ</p>';
+        sumEl.classList.add('hidden');
+        photoBadge.classList.add('hidden');
+        return;
+      }
+
+      let total = 0, needApp = false, needPhoto = false;
+      listEl.innerHTML = keys.map(sku => {
+        const it = state.inventory.find(i => i.SKU === sku);
+        if (!it) return '';
+        const qty = state.cart[sku];
+        const line = qty * Number(it.Unit_Cost || 0);
+        total += line;
+        if (it.Require_Approval === 'YES') needApp = true;
+        if (it.Require_Photo === 'YES') needPhoto = true;
+        return `<div class="flex justify-between items-center text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg">
+          <span class="truncate pr-2">${escapeHtml(it.Item_Name)} × <b>${qty} ${escapeHtml(it.Base_Unit)}</b></span>
+          <span class="shrink-0 font-semibold">${line.toLocaleString('th-TH')} บ.</span>
+        </div>`;
+      }).join('');
+
+      if (total >= Number(state.config.APPROVAL_THRESHOLD_BAHT || 1000)) needApp = true;
+      if (total >= Number(state.config.REQUIRE_PHOTO_BAHT || 500)) needPhoto = true;
+      photoBadge.classList.toggle('hidden', !needPhoto);
+
+      sumEl.classList.remove('hidden');
+      sumEl.innerHTML = `
+        <div class="flex justify-between font-bold text-slate-800"><span>รวมมูลค่าอุปกรณ์</span><span>${total.toLocaleString('th-TH')} บาท</span></div>
+        ${needApp ? '<p class="text-amber-700">⚠️ รายการนี้ต้องรอ Admin เซ็นอนุมัติฝ่ายที่ 2</p>' : '<p class="text-emerald-700">✅ รายการนี้อนุมัติและออก PDF ได้ทันที</p>'}
+      `;
+    }
+
+    async function scanQrSku() {
+      if (!liff.isInClient() || !liff.scanCodeV2) return toast('ปุ่มสแกน QR ใช้ได้เมื่อเปิดผ่านแอป LINE บนมือถือ', true);
+      try {
+        const res = await liff.scanCodeV2();
+        if (!res || !res.value) return;
+        let sku = res.value.trim();
+        try {
+          const u = new URL(sku);
+          if (u.searchParams.get('sku')) sku = u.searchParams.get('sku');
+        } catch (_) {}
+        if (!state.inventory.find(i => i.SKU === sku)) return toast('ไม่พบรหัสอุปกรณ์: ' + sku, true);
+        addSkuToCart(sku);
+      } catch (err) { toast('ยกเลิกหรือสแกน QR ไม่สำเร็จ', true); }
+    }
+
+    function captureGpsAndDistance() {
+      if (!navigator.geolocation) return toast('อุปกรณ์ไม่รองรับ GPS', true);
+      setLoading('กำลังดึงพิกัด GPS และคำนวณระยะทางไป–กลับ...');
+      navigator.geolocation.getCurrentPosition(async pos => {
+        try {
+          state.gps = { lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) };
+          const res = await apiCall({ action: 'calcDistance', lat: state.gps.lat, lng: state.gps.lng });
+          state.dist = res.data || { roundTripKm: 0 };
+          document.getElementById('w-gps-info').innerHTML =
+            `พิกัด: <b>${state.gps.lat}, ${state.gps.lng}</b> · ระยะไป–กลับประมาณ <b>${state.dist.roundTripKm} กม.</b> (${state.dist.method === 'google_maps' ? 'ตามถนนจริง' : 'ประมาณการ'})`;
+          updateFuelPreview();
+        } catch (err) { toast(err.message, true); }
+        finally { hideLoading(); }
+      }, err => {
+        hideLoading();
+        toast('ไม่สามารถดึงพิกัด GPS ได้ กรุณาเปิดสิทธิ์ตำแหน่งที่ตั้ง', true);
+      }, { enableHighAccuracy: true, timeout: 12000 });
+    }
+
+    function updateFuelPreview() {
+      const s = Number(document.getElementById('w-odo-start').value || 0);
+      const e = Number(document.getElementById('w-odo-end').value || 0);
+      const actualKm = (s > 0 && e >= s) ? (e - s) : 0;
+      const km = actualKm || (state.dist ? Number(state.dist.roundTripKm || 0) : 0);
+      if (!km) { document.getElementById('w-fuel-preview').textContent = ''; return; }
+      const v = state.vehicles.find(x => x.Vehicle_ID === document.getElementById('w-vehicle').value);
+      const kpl = v ? Number(v.Km_Per_Liter || 12) : Number(state.config.DEFAULT_KM_PER_LITER || 12);
+      const price = Number(state.config.FUEL_PRICE_PER_LITER || 32);
+      const baht = Math.round((km / kpl) * price);
+      document.getElementById('w-fuel-preview').textContent = `ค่าน้ำมันประมาณ ~${baht} บ. (${km} กม.)`;
+    }
+
+    async function handleOdoPhoto(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      setLoading('กำลังให้ AI อ่านเลขไมล์จากรูป...');
+      try {
+        const b64 = await compressImage(file, 1024, 0.72, '');
+        state.photoOdoBase64 = b64;
+        const res = await apiCall({ action: 'readOdometer', imageBase64: b64 });
+        if (res.status !== 'success') throw new Error(res.message);
+        document.getElementById('w-odo-end').value = res.odometer;
+        updateFuelPreview();
+        toast(`AI อ่านเลขไมล์ได้: ${res.odometer} กม.`);
+      } catch (err) { toast(err.message, true); }
+      finally { hideLoading(); }
+    }
+
+    async function handleBeforePhoto(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const gpsTxt = state.gps ? `${state.gps.lat},${state.gps.lng}` : 'No GPS';
+      const wm = `BEFORE | ${new Date().toLocaleString('th-TH')} | ${gpsTxt} | ${state.user.Full_Name}`;
+      state.photoBeforeBase64 = await compressImage(file, 1024, 0.72, wm);
+      const img = document.getElementById('w-photo-preview');
+      img.src = state.photoBeforeBase64;
+      img.classList.remove('hidden');
+    }
+
+    async function submitWithdraw() {
+      const items = Object.keys(state.cart).map(sku => ({ sku, qty: state.cart[sku] }));
+      const locationText = document.getElementById('w-location').value.trim();
+      if (!items.length) return toast('กรุณาเลือกอุปกรณ์อย่างน้อย 1 รายการ', true);
+      if (!locationText) return toast('กรุณาระบุสถานที่ / จุดซ่อม', true);
+      if (!reqSigPad || reqSigPad.isEmpty()) return toast('กรุณาลงลายมือชื่อผู้เบิกก่อนยืนยัน', true);
+
+      const btn = document.getElementById('btn-submit-withdraw');
+      btn.disabled = true;
+      setLoading('กำลังตัดสต็อกและสร้างใบเบิก PDF (ราว 3–6 วินาที)...');
+
+      try {
+        const res = await apiCall({
+          action: 'withdraw',
+          userId: state.userId,
+          requestId: generateUuid(),
+          items,
+          locationText,
+          workOrderNo: document.getElementById('w-workorder').value.trim(),
+          budgetCategory: document.getElementById('w-budget').value,
+          vehicleId: document.getElementById('w-vehicle').value,
+          tripId: document.getElementById('w-trip').value.trim(),
+          lat: state.gps ? state.gps.lat : '',
+          lng: state.gps ? state.gps.lng : '',
+          odoStart: document.getElementById('w-odo-start').value,
+          odoEnd: document.getElementById('w-odo-end').value,
+          note: document.getElementById('w-note').value.trim(),
+          photoBeforeBase64: state.photoBeforeBase64,
+          photoOdoBase64: state.photoOdoBase64,
+          signatureBase64: reqSigPad.toDataURL('image/png')
+        });
+
+        if (res.status !== 'success') throw new Error(res.message);
+
+        // ส่งการ์ดใบเบิกเข้าแชท LINE (ไม่กินโควตา Push)
+        if (liff.isInClient() && liff.sendMessages) {
+          try {
+            await liff.sendMessages([{
+              type: 'flex',
+              altText: `ใบเบิกอุปกรณ์ ${res.docNo}`,
+              contents: {
+                type: 'bubble',
+                body: {
+                  type: 'box', layout: 'vertical', spacing: 'xs',
+                  contents: [
+                    { type: 'text', text: res.docStatus === 'PENDING_APPROVAL' ? '⏳ สร้างใบเบิกแล้ว (รออนุมัติ)' : '✅ เบิกอุปกรณ์สำเร็จ', weight: 'bold', color: res.docStatus === 'PENDING_APPROVAL' ? '#b45309' : '#059669' },
+                    { type: 'text', text: `เลขที่: ${res.docNo}`, size: 'sm', weight: 'bold' },
+                    { type: 'text', text: `ผู้เบิก: ${state.user.Full_Name}`, size: 'xs', color: '#475569' },
+                    { type: 'text', text: `จุดซ่อม: ${locationText}`, size: 'xs', color: '#475569', wrap: true },
+                    { type: 'text', text: `มูลค่า: ${Number(res.materialTotal).toLocaleString('th-TH')} บ. | ระยะทาง: ${res.roundTripKm || 0} กม.`, size: 'xs', color: '#475569' }
+                  ]
+                },
+                footer: res.pdfUrl ? {
+                  type: 'box', layout: 'vertical',
+                  contents: [{ type: 'button', style: 'primary', color: '#0f766e', action: { type: 'uri', label: 'เปิดใบเบิก PDF (A4)', uri: res.pdfUrl } }]
+                } : undefined
+              }
+            }]);
+          } catch (_) {}
+        }
+
+        // รีเซ็ตฟอร์มและล้าง Draft
+        clearCart();
+        reqSigPad.clear();
+        state.photoBeforeBase64 = '';
+        state.photoOdoBase64 = '';
+        document.getElementById('w-photo-preview').classList.add('hidden');
+        document.getElementById('w-location').value = '';
+        toast(`สร้างใบเบิก ${res.docNo} เรียบร้อยแล้ว`);
+        await reloadAll();
+        switchTab('history');
+      } catch (err) {
+        toast(err.message || 'บันทึกไม่สำเร็จ', true);
+      } finally {
+        btn.disabled = false;
+        hideLoading();
+      }
+    }
+
+    /* ==================== TAB 2: RETURN ==================== */
+    function renderReturnTab() {
+      const activeDocs = state.requisitions.filter(r => ['APPROVED', 'RETURNED_PARTIAL', 'COMPLETED'].includes(r.Status));
+      const sel = document.getElementById('ret-doc');
+      sel.innerHTML = activeDocs.map(r =>
+        `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Location_Text)} (${escapeHtml(r.Requester_Name)})</option>`
+      ).join('') || '<option value="">ไม่มีใบเบิกที่คืนได้</option>';
+      renderReturnItems();
+    }
+
+    function renderReturnItems() {
+      const docNo = document.getElementById('ret-doc').value;
+      const items = state.reqItems.filter(it => it.Doc_No === docNo);
+      document.getElementById('ret-items').innerHTML = items.map(it => {
+        const rem = Math.max(0, Number(it.Qty_Issued) - Number(it.Qty_Returned_Good) - Number(it.Qty_Returned_Scrap));
+        return `
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
+            <div class="font-semibold text-slate-800">${escapeHtml(it.Item_Name)} (เบิก ${it.Qty_Issued} · คืนได้อีก ${rem} ${escapeHtml(it.Unit)})</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[11px] text-emerald-700">คืนของดีเข้าคลัง</label><input data-ret-good="${escapeHtml(it.SKU)}" type="number" min="0" max="${rem}" value="0" class="w-full px-2 py-1.5 border rounded-lg bg-white" /></div>
+              <div><label class="text-[11px] text-rose-700">คืนของเสีย/ซากชำรุด</label><input data-ret-scrap="${escapeHtml(it.SKU)}" type="number" min="0" max="${rem}" value="0" class="w-full px-2 py-1.5 border rounded-lg bg-white" /></div>
+            </div>
+          </div>`;
+      }).join('') || '<p class="text-xs text-slate-400">ไม่พบรายการอุปกรณ์ในใบเบิกนี้</p>';
+    }
+
+    async function submitReturn() {
+      const refDocNo = document.getElementById('ret-doc').value;
+      if (!refDocNo) return toast('กรุณาเลือกใบเบิกอ้างอิง', true);
+      const items = [];
+      document.querySelectorAll('[data-ret-good]').forEach(el => {
+        const sku = el.getAttribute('data-ret-good');
+        const goodQty = Number(el.value || 0);
+        const scrapQty = Number(document.querySelector(`[data-ret-scrap="${CSS.escape(sku)}"]`).value || 0);
+        if (goodQty > 0 || scrapQty > 0) items.push({ sku, goodQty, scrapQty });
+      });
+      if (!items.length) return toast('กรุณากรอกจำนวนที่ต้องการคืนอย่างน้อย 1 รายการ', true);
+
+      setLoading('กำลังบันทึกการคืนอุปกรณ์...');
+      try {
+        const res = await apiCall({ action: 'return', userId: state.userId, refDocNo, items, note: document.getElementById('ret-note').value.trim() });
+        if (res.status !== 'success') throw new Error(res.message);
+        toast(res.message);
+        await reloadAll();
+      } catch (err) { toast(err.message, true); }
+      finally { hideLoading(); }
+    }
+
+    /* ==================== TAB 3: AFTER PHOTO ==================== */
+    function renderPhotoTab() {
+      const docs = state.requisitions.filter(r => !r.Photo_After_Url && r.Status !== 'VOIDED' && r.Status !== 'REJECTED');
+      document.getElementById('ph-doc').innerHTML = docs.map(r =>
+        `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Location_Text)} ${r.Photo_Status === 'PENDING_PHOTO' ? '[รอรูป]' : ''}</option>`
+      ).join('') || '<option value="">ไม่มีใบเบิกที่ค้างแนบรูป</option>';
+    }
+
+    async function handleAfterPhoto(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const docNo = document.getElementById('ph-doc').value || 'JOB';
+      const wm = `AFTER ${docNo} | ${new Date().toLocaleString('th-TH')} | ${state.user.Full_Name}`;
+      state.photoAfterBase64 = await compressImage(file, 1024, 0.72, wm);
+      const img = document.getElementById('ph-preview');
+      img.src = state.photoAfterBase64;
+      img.classList.remove('hidden');
+    }
+
+    async function submitAfterPhoto() {
+      const docNo = document.getElementById('ph-doc').value;
+      if (!docNo || !state.photoAfterBase64) return toast('กรุณาเลือกใบเบิกและถ่ายรูปปิดงาน', true);
+      setLoading('กำลังอัปโหลดรูปปิดงาน...');
+      try {
+        const res = await apiCall({ action: 'attachPhoto', userId: state.userId, docNo, photoAfterBase64: state.photoAfterBase64 });
+        if (res.status !== 'success') throw new Error(res.message);
+        state.photoAfterBase64 = '';
+        document.getElementById('ph-preview').classList.add('hidden');
+        toast(res.message);
+        await reloadAll();
+      } catch (err) { toast(err.message, true); }
+      finally { hideLoading(); }
+    }
+
+    /* ==================== TAB 4 & 5: HISTORY & STOCK ==================== */
+    function renderHistoryTab() {
+      document.getElementById('tab-history').innerHTML = state.requisitions.map(r => {
+        const items = state.reqItems.filter(it => it.Doc_No === r.Doc_No);
+        return `
+          <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 space-y-2 text-xs">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <p class="font-bold text-sm text-slate-800">${escapeHtml(r.Doc_No)}</p>
+                <p class="text-slate-500">${escapeHtml(r.Created_At)} · ${escapeHtml(r.Requester_Name)}</p>
+              </div>
+              <span class="px-2 py-0.5 rounded-full font-semibold ${statusBadgeClass(r.Status)}">${escapeHtml(r.Status)}</span>
+            </div>
+            <p class="text-slate-700">📍 ${escapeHtml(r.Location_Text || '-')} ${r.Est_RoundTrip_Km ? `(${r.Est_RoundTrip_Km} กม. · น้ำมัน ~${r.Est_Fuel_Baht} บ.)` : ''}</p>
+            <div class="bg-slate-50 rounded-xl p-2 space-y-0.5">
+              ${items.map(it => `<div class="flex justify-between"><span>${escapeHtml(it.Item_Name)} × ${it.Qty_Issued} ${escapeHtml(it.Unit)}</span><span>${Number(it.Line_Total).toLocaleString('th-TH')} บ.</span></div>`).join('')}
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1">
+              ${r.PDF_Url ? `<a href="${escapeHtml(r.PDF_Url)}" target="_blank" class="px-3 py-1.5 rounded-lg bg-teal-700 text-white font-semibold">📄 เปิดใบเบิก PDF</a>` : ''}
+              ${r.Photo_Before_Url ? `<a href="${escapeHtml(r.Photo_Before_Url)}" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700">รูปก่อนซ่อม</a>` : ''}
+              ${r.Photo_After_Url ? `<a href="${escapeHtml(r.Photo_After_Url)}" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700">รูปหลังซ่อม</a>` : ''}
+            </div>
+          </div>`;
+      }).join('') || '<p class="text-center text-sm text-slate-400 py-8">ยังไม่มีประวัติใบเบิก</p>';
+    }
+
+    function renderStockTab() {
+      const q = (document.getElementById('st-search').value || '').toLowerCase();
+      const rows = state.inventory.filter(i => (`${i.SKU} ${i.Item_Name} ${i.Bin_Location}`).toLowerCase().includes(q));
+      document.getElementById('st-list').innerHTML = rows.map(i => {
+        const low = Number(i.Current_Stock) <= Number(i.Reorder_Point);
+        return `
+          <div class="bg-white rounded-xl p-3 border ${low ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200'} flex justify-between items-center text-xs">
+            <div>
+              <p class="font-bold text-sm text-slate-800">${escapeHtml(i.Item_Name)}</p>
+              <p class="text-slate-500">${escapeHtml(i.SKU)} · ช่อง ${escapeHtml(i.Bin_Location || '-')} · จุดสั่งซื้อ ${i.Reorder_Point} · ชำรุด ${i.Scrap_Stock || 0}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-base font-bold ${low ? 'text-rose-600' : 'text-teal-700'}">${i.Current_Stock}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(i.Base_Unit)}</p>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    /* ==================== TAB 6: APPROVE (ADMIN) ==================== */
+    function renderApproveTab() {
+      const pending = state.requisitions.filter(r => r.Status === 'PENDING_APPROVAL');
+      document.getElementById('app-list').innerHTML = pending.map(r => `
+        <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-amber-200 space-y-2 text-xs">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-sm text-slate-800">${escapeHtml(r.Doc_No)}</span>
+            <span class="font-bold text-teal-700">${Number(r.Material_Total_Baht).toLocaleString('th-TH')} บาท</span>
+          </div>
+          <p class="text-slate-600">ผู้เบิก: <b>${escapeHtml(r.Requester_Name)}</b> · 📍 ${escapeHtml(r.Location_Text)}</p>
+          ${r.Distance_Flag === 'OVER_LIMIT' ? `<p class="text-rose-600 font-semibold">⚠️ ระยะไมล์จริง (${r.Actual_Km} กม.) เกินเกณฑ์แผนที่ (${r.Est_RoundTrip_Km} กม.)</p>` : ''}
+          <button type="button" onclick="openApproveBox('${escapeJs(r.Doc_No)}')" class="w-full py-2 rounded-xl bg-teal-700 text-white font-semibold">ตรวจสอบ & เซ็นอนุมัติ</button>
+        </div>
+      `).join('') || '<div class="bg-white rounded-2xl p-6 text-center text-sm text-slate-400">ไม่มีใบเบิกรออนุมัติ 🎉</div>';
+    }
+
+    function openApproveBox(docNo) {
+      state.approvingDocNo = docNo;
+      const r = state.requisitions.find(x => x.Doc_No === docNo);
+      const items = state.reqItems.filter(it => it.Doc_No === docNo);
+      document.getElementById('app-selected-doc').textContent = docNo;
+      document.getElementById('app-detail').innerHTML =
+        `<p><b>ผู้เบิก:</b> ${escapeHtml(r.Requester_Name)} | <b>จุดซ่อม:</b> ${escapeHtml(r.Location_Text)}</p>` +
+        items.map(it => `<p>• ${escapeHtml(it.Item_Name)} × ${it.Qty_Issued} ${escapeHtml(it.Unit)} (${Number(it.Line_Total).toLocaleString('th-TH')} บ.)</p>`).join('');
+      document.getElementById('app-sign-box').classList.remove('hidden');
+      requestAnimationFrame(() => initSigPad('adm'));
+      document.getElementById('app-sign-box').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function closeApproveBox() {
+      state.approvingDocNo = '';
+      document.getElementById('app-sign-box').classList.add('hidden');
+    }
+
+    async function submitApprove(isApprove) {
+      if (!state.approvingDocNo) return;
+      let reason = '';
+      if (isApprove) {
+        if (!admSigPad || admSigPad.isEmpty()) return toast('กรุณาลงลายมือชื่อ Admin ก่อนอนุมัติ', true);
+      } else {
+        reason = prompt('ระบุเหตุผลที่ไม่อนุมัติ:') || '';
+        if (!reason.trim()) return;
+      }
+
+      setLoading(isApprove ? 'กำลังอนุมัติและสร้าง PDF 2 ฝ่าย...' : 'กำลังปฏิเสธใบเบิกและคืนสต็อก...');
+      try {
+        const res = await apiCall({
+          action: isApprove ? 'approve' : 'reject',
+          userId: state.userId,
+          docNo: state.approvingDocNo,
+          signatureBase64: isApprove ? admSigPad.toDataURL('image/png') : '',
+          reason
+        });
+        if (res.status !== 'success') throw new Error(res.message);
+        closeApproveBox();
+        toast(isApprove ? `อนุมัติ ${res.docNo} และสร้าง PDF เรียบร้อย` : res.message);
+        await reloadAll();
+      } catch (err) { toast(err.message, true); }
+      finally { hideLoading(); }
+    }
+
+    /* ==================== TAB 7: RECEIVE MULTI-UOM (ADMIN) ==================== */
+    function renderReceiveTab() {
+      document.getElementById('rec-sku').innerHTML = state.inventory.map(i =>
+        `<option value="${escapeHtml(i.SKU)}">${escapeHtml(i.Item_Name)} (เหลือ ${i.Current_Stock} ${escapeHtml(i.Base_Unit)})</option>`
+      ).join('');
+      updateReceivePreview();
+    }
+
+    function updateReceivePreview() {
+      const item = state.inventory.find(i => i.SKU === document.getElementById('rec-sku').value);
+      if (!item) return;
+      const isPurchase = document.getElementById('rec-unit-mode').value === 'purchase';
+      const qty = Number(document.getElementById('rec-qty').value || 0);
+      const factor = Math.max(1, Number(item.Conversion_Factor || 1));
+      const baseAdd = isPurchase ? qty * factor : qty;
+      document.getElementById('rec-preview').textContent = isPurchase
+        ? `รับเข้า ${qty} ${item.Purchase_Unit} (×${factor}) = เพิ่มสต็อก +${baseAdd} ${item.Base_Unit} (ยอดใหม่: ${Number(item.Current_Stock) + baseAdd})`
+        : `รับเข้าตรง +${baseAdd} ${item.Base_Unit} (ยอดใหม่: ${Number(item.Current_Stock) + baseAdd})`;
+    }
+
+    async function submitReceive() {
+      const sku = document.getElementById('rec-sku').value;
+      const inputQty = Number(document.getElementById('rec-qty').value || 0);
+      if (!sku || inputQty <= 0) return toast('กรุณากรอกจำนวนรับเข้าให้ถูกต้อง', true);
+      setLoading('กำลังบันทึกรับของเข้าคลัง...');
+      try {
+        const res = await apiCall({
+          action: 'receive',
+          userId: state.userId,
+          sku,
+          inputQty,
+          usePurchaseUnit: document.getElementById('rec-unit-mode').value === 'purchase',
+          unitCost: document.getElementById('rec-cost').value,
+          poRef: document.getElementById('rec-po').value.trim(),
+          note: document.getElementById('rec-note').value.trim()
+        });
+        if (res.status !== 'success') throw new Error(res.message);
+        toast(`รับเข้า +${res.addedBaseQty} สำเร็จ (ยอดใหม่ ${res.newStock})`);
+        await reloadAll();
+      } catch (err) { toast(err.message, true); }
+      finally { hideLoading(); }
+    }
+
+    /* ==================== TAB 8: LEDGER & VOID (ADMIN) ==================== */
+    function renderLedgerTab() {
+      const voidable = state.requisitions.filter(r => !['VOIDED', 'REJECTED'].includes(r.Status));
+      document.getElementById('void-doc').innerHTML = voidable.map(r =>
+        `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Requester_Name)} (${escapeHtml(r.Status)})</option>`
+      ).join('') || '<option value="">ไม่มีใบเบิกที่ยกเลิกได้</option>';
+
+      document.getElementById('ledger-list').innerHTML = state.ledger.map(l => {
+        const ch = Number(l.Qty_Base_Change || 0);
+        return `
+          <div class="py-2 flex justify-between items-center gap-2">
+            <div class="min-w-0">
+              <p class="font-semibold text-slate-800 truncate">${escapeHtml(l.Item_Name)}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(l.Timestamp)} · ${escapeHtml(l.Tx_Type)} · ${escapeHtml(l.Ref_Doc_No)} · ${escapeHtml(l.Actor_Name)}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="font-bold ${ch >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${ch >= 0 ? '+' : ''}${ch}</p>
+              <p class="text-[11px] text-slate-400">คงเหลือ ${l.Stock_After}</p>
+            </div>
+          </div>`;
+      }).join('') || '<p class="text-slate-400 py-4 text-center">ยังไม่มีรายการเคลื่อนไหว</p>';
+    }
+
+    async function submitVoid() {
+      const docNo = document.getElementById('void-doc').value;
+      const reason = document.getElementById('void-reason').value.trim();
+      if (!docNo || !reason) return toast('กรุณาเลือกใบเบิกและระบุเหตุผล', true);
+      if (!confirm(`ยืนยันยกเลิกใบเบิก ${docNo} และคืนยอดสต็อกกลับเข้าคลัง?`)) return;
+      setLoading('กำลังยกเลิกใบเบิกและคืนสต็อก...');
+      try {
+        const res = await apiCall({ action: 'void', userId: state.userId, docNo, reason });
+        if (res.status !== 'success') throw new Error(res.message);
+        document.getElementById('void-reason').value = '';
+        toast(res.message);
+        await reloadAll();
+      } catch (err) { toast(err.message, true); }
+      finally { hideLoading(); }
+    }
+
+    function exportLedgerCsv() {
+      const headers = ['Ledger_ID', 'Timestamp', 'Tx_Type', 'Ref_Doc_No', 'SKU', 'Item_Name', 'Qty_Base_Change', 'Stock_After', 'Actor_Name', 'Reason_Note'];
+      const rows = [headers.join(',')].concat(state.ledger.map(l =>
+        headers.map(h => `"${String(l[h] ?? '').replace(/"/g, '""')}"`).join(',')
+      ));
+      const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `PVC_Ledger_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    }
+
+    /* ==================== TAB 9: HEATMAP (ADMIN) ==================== */
+    function renderHeatmapTab() {
+      const points = state.requisitions.filter(r => r.Job_Lat && r.Job_Lng && r.Status !== 'VOIDED');
+      document.getElementById('hm-count').textContent = `${points.length} จุดซ่อม`;
+
+      const centerLat = Number(state.config.WAREHOUSE_LAT) || (points[0] ? Number(points[0].Job_Lat) : 13.7563);
+      const centerLng = Number(state.config.WAREHOUSE_LNG) || (points[0] ? Number(points[0].Job_Lng) : 100.5018);
+
+      if (state.leafletMap) state.leafletMap.remove();
+      const map = L.map('heatmap-el').setView([centerLat, centerLng], 13);
+      state.leafletMap = map;
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+
+      if (state.config.WAREHOUSE_LAT && state.config.WAREHOUSE_LNG) {
+        L.marker([Number(state.config.WAREHOUSE_LAT), Number(state.config.WAREHOUSE_LNG)])
+          .addTo(map).bindPopup(`🏢 ${escapeHtml(state.config.WAREHOUSE_NAME || 'คลังพัสดุ')}`);
+      }
+
+      const heatData = [];
+      points.forEach(p => {
+        const lat = Number(p.Job_Lat), lng = Number(p.Job_Lng);
+        heatData.push([lat, lng, 0.8]);
+        L.circleMarker([lat, lng], { radius: 6, color: '#dc2626', fillOpacity: 0.7 })
+          .addTo(map).bindPopup(`<b>${escapeHtml(p.Doc_No)}</b><br/>${escapeHtml(p.Location_Text)}<br/>มูลค่า ${Number(p.Material_Total_Baht).toLocaleString('th-TH')} บ.`);
+      });
+
+      if (heatData.length && L.heatLayer) L.heatLayer(heatData, { radius: 28, blur: 18 }).addTo(map);
+      setTimeout(() => map.invalidateSize(), 200);
+    }
+
+    /* ==================== TAB 10 & 11: USERS & CONFIG (ADMIN) ==================== */
+    function renderUsersTab() {
+      document.getElementById('tab-users').innerHTML = state.users.map(u => `
+        <div class="bg-white rounded-2xl p-3.5 shadow-sm border ${u.Status === 'PENDING' ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'} space-y-2 text-xs">
+          <div class="flex justify-between items-center">
+            <div>
+              <p class="font-bold text-sm text-slate-800">${escapeHtml(u.Full_Name)}</p>
+              <p class="text-slate-500">${escapeHtml(u.Position || '-')} · ${escapeHtml(u.Phone || '-')}</p>
+            </div>
+            <span class="px-2 py-0.5 rounded-full font-semibold ${u.Status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : u.Status === 'PENDING' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'}">${escapeHtml(u.Status)}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <select id="u-role-${escapeHtml(u.Line_User_ID)}" class="px-2 py-1.5 border rounded-lg bg-white">
+              <option value="ช่างเบิก" ${u.Role === 'ช่างเบิก' ? 'selected' : ''}>ช่างเบิก</option>
+              <option value="Admin" ${u.Role === 'Admin' ? 'selected' : ''}>Admin</option>
+            </select>
+            <select id="u-stat-${escapeHtml(u.Line_User_ID)}" class="px-2 py-1.5 border rounded-lg bg-white">
+              <option value="ACTIVE" ${u.Status === 'ACTIVE' ? 'selected' : ''}>ACTIVE</option>
+              <option value="PENDING" ${u.Status === 'PENDING' ? 'selected' : ''}>PENDING</option>
+              <option value="INACTIVE" ${u.Status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option>
+            </select>
+            <button type="button" onclick="saveUserRole('${escapeJs(u.Line_User_ID)}')" class="rounded-lg bg-teal-700 text-white font-semibold">บันทึก</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function saveUserRole(targetUserId) {
+      const role = document.getElementById('u-role-' + targetUserId).value;
+      const status = document.getElementById('u-stat-' + targetUserId).value;
+      setLoading('กำลังอัปเดตสิทธิ์และสลับ Rich Menu...');
+      try {
+        const res = await apiCall({ action: 'updateUser', userId: state.userId, targetUserId, role, status });
+        if (res.status !== 'success') throw new Error(res.message);
+        toast(res.message);
+        await reloadAll();
+      } catch (err) { toast(err.message, true); }
+      finally { hideLoading(); }
+    }
+
+    function renderConfigTab() {
+      const fields = [
+        ['SYSTEM_NAME', 'ชื่อระบบ'],
+        ['WAREHOUSE_NAME', 'ชื่อคลังพัสดุ'],
+        ['WAREHOUSE_LAT', 'ละติจูดคลังพัสดุ'],
+        ['WAREHOUSE_LNG', 'ลองจิจูดคลังพัสดุ'],
+        ['APPROVAL_THRESHOLD_BAHT', 'วงเงินที่ต้องรออนุมัติ (บาท)'],
+        ['REQUIRE_PHOTO_BAHT', 'วงเงินที่บังคับรูปหน้างาน (บาท)'],
+        ['FUEL_PRICE_PER_LITER', 'ราคาน้ำมันอ้างอิง (บาท/ลิตร)'],
+        ['DEFAULT_KM_PER_LITER', 'อัตราสิ้นเปลืองค่าเริ่มต้น (กม./ลิตร)'],
+        ['DISTANCE_FLAG_PCT', 'เกณฑ์แจ้งเตือนระยะไมล์เกิน (%)']
+      ];
+      document.getElementById('cfg-form').innerHTML = fields.map(([k, label]) => `
+        <div>
+          <label class="text-xs text-slate-500">${label}</label>
+          <input id="cfg-${k}" type="text" value="${escapeHtml(state.config[k] ?? '')}" class="w-full mt-0.5 px-3 py-2 border border-slate-300 rounded-xl" />
+        </div>
+      `).join('');
+    }
+
+    async function submitConfig() {
+      const updates = {};
+      document.querySelectorAll('[id^="cfg-"]').forEach(el => {
+        updates[el.id.replace('cfg-', '')] = el.value.trim();
+      });
+      setLoading('กำลังบันทึกการตั้งค่า...');
+      try {
+        const res = await apiCall({ action: 'updateConfig', userId: state.userId, updates });
+        if (res.status !== 'success') throw new Error(res.message);
+        toast(res.message);
+        await reloadAll();
+      } catch (err) { toast(err.message, true); }
+      finally { hideLoading(); }
+    }
+
+    /* ==================== UTILITIES ==================== */
+    async function apiCall(payload) {
+      const res = await fetch(APP_CONFIG.GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    function initSigPad(which) {
+      const canvas = document.getElementById(which === 'req' ? 'req-sig-canvas' : 'adm-sig-canvas');
+      if (!canvas) return;
+      const ratio = Math.max(window.devicePixelRatio || 1, 1);
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width) return;
+      canvas.width = rect.width * ratio;
+      canvas.height = rect.height * ratio;
+      canvas.getContext('2d').scale(ratio, ratio);
+      const pad = new SignaturePad(canvas, { penColor: '#0f172a', minWidth: 1.4, maxWidth: 2.8 });
+      if (which === 'req') reqSigPad = pad; else admSigPad = pad;
+    }
+
+    function compressImage(file, maxDim, quality, watermarkText) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width, h = img.height;
+            if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+            else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+            const cv = document.createElement('canvas');
+            cv.width = w; cv.height = h;
+            const ctx = cv.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            if (watermarkText) {
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+              ctx.fillRect(0, h - 34, w, 34);
+              ctx.fillStyle = '#ffffff';
+              ctx.font = 'bold 13px sans-serif';
+              ctx.fillText(watermarkText, 10, h - 12);
+            }
+            resolve(cv.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function saveDraftCart() { try { localStorage.setItem('pvc_draft_cart', JSON.stringify(state.cart)); } catch (_) {} }
+    function loadDraftCart() { try { state.cart = JSON.parse(localStorage.getItem('pvc_draft_cart') || '{}'); } catch (_) { state.cart = {}; } }
+    function generateUuid() { return (crypto.randomUUID ? crypto.randomUUID() : 'REQ-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)); }
+    function setLoading(txt) { document.getElementById('loading-text').textContent = txt || 'กำลังดำเนินการ...'; document.getElementById('loading').classList.remove('hidden'); }
+    function hideLoading() { document.getElementById('loading').classList.add('hidden'); }
+    function showGate(html) { const g = document.getElementById('screen-gate'); g.innerHTML = html; g.classList.remove('hidden'); }
+    function toast(msg, isErr) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = `fixed top-3 left-1/2 -translate-x-1/2 z-50 max-w-[92%] px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg text-white ${isErr ? 'bg-rose-600' : 'bg-emerald-600'}`;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 3500);
+    }
+    function statusBadgeClass(st) {
+      if (st === 'APPROVED' || st === 'COMPLETED') return 'bg-emerald-100 text-emerald-700';
+      if (st === 'PENDING_APPROVAL') return 'bg-amber-100 text-amber-800';
+      if (st === 'VOIDED' || st === 'REJECTED') return 'bg-rose-100 text-rose-700';
+      return 'bg-sky-100 text-sky-700';
+    }
+    function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+    function escapeJs(s) { return String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+  </script>
+</body>
+</html>
