@@ -2389,6 +2389,17 @@
     // =========================================================================
     // 10. A4 PRINT / PDF MODAL & ATTACH AFTER PHOTO MODAL
     // =========================================================================
+    function toDisplayableImageUrl(url) {
+      const raw = String(url || '').trim();
+      if (!raw) return '';
+      if (raw.startsWith('data:image/')) return raw;
+      const m1 = raw.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      if (m1) return `https://drive.google.com/thumbnail?id=${m1[1]}&sz=w1200`;
+      const m2 = raw.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (m2) return `https://drive.google.com/thumbnail?id=${m2[1]}&sz=w1200`;
+      return raw;
+    }
+
     function openPdfModal(docNo) {
       const r = state.requisitions.find(x => x.Doc_No === docNo);
       if (!r) return toast('ไม่พบข้อมูลใบเบิก ' + docNo, true);
@@ -2404,7 +2415,12 @@
 
       const localSig = state.localSigCache[docNo] || '';
       const localPhotos = state.localPhotoCache[docNo] || [];
-      const photos = localPhotos.length ? localPhotos : [r.Photo_After_Url, r.Photo_Before_Url].filter(Boolean);
+      const remotePhotos = Array.from(new Set(
+        [r.Photo_After_Url, r.Photo_After_2_Url, r.Photo_Before_Url]
+          .filter(Boolean)
+          .map(toDisplayableImageUrl)
+      ));
+      const photos = localPhotos.length ? localPhotos : remotePhotos;
 
       let photoHtml = '';
       if (photos.length >= 2) {
@@ -2536,18 +2552,35 @@
       }
       setLoading('กำลังอัปโหลดรูปซ่อมเสร็จเข้า Google Drive...');
       try {
-        const res = await apiCall({
-          action: 'uploadAfterPhoto',
-          userId: state.userId,
-          docNo: state.modalPhotoDocNo,
-          photoAfterBase64: state.modalPhotoBase64
-        });
-        if (res.status !== 'success') throw new Error(res.message || 'อัปโหลดรูปไม่สำเร็จ');
-        if (!state.localPhotoCache[state.modalPhotoDocNo]) state.localPhotoCache[state.modalPhotoDocNo] = [];
-        state.localPhotoCache[state.modalPhotoDocNo].push(state.modalPhotoBase64);
+        // ใช้ชื่อคำสั่ง attachAfterPhoto ตามหลังบ้าน GAS (พร้อมลองคำสั่งสำรองกรณีตั้งชื่อต่างกัน)
+        const actionCandidates = ['attachAfterPhoto', 'attachPhoto', 'saveAfterPhoto', 'afterPhoto', 'uploadPhoto'];
+        let res = null;
+        for (const act of actionCandidates) {
+          res = await apiCall({
+            action: act,
+            userId: state.userId,
+            docNo: state.modalPhotoDocNo,
+            photoAfterBase64: state.modalPhotoBase64,
+            photoBase64: state.modalPhotoBase64,
+            afterPhotoBase64: state.modalPhotoBase64,
+            imageBase64: state.modalPhotoBase64,
+            jobLat: state.gps ? state.gps.lat : '',
+            jobLng: state.gps ? state.gps.lng : ''
+          });
+          if (res.status === 'success') break;
+          if (!String(res.message || '').includes('ไม่พบคำสั่ง')) break;
+        }
+        if (!res || res.status !== 'success') {
+          throw new Error((res && res.message) || 'อัปโหลดรูปไม่สำเร็จ');
+        }
+
+        const docNo = state.modalPhotoDocNo;
+        if (!state.localPhotoCache[docNo]) state.localPhotoCache[docNo] = [];
+        state.localPhotoCache[docNo].push(state.modalPhotoBase64);
         closeModal('after-photo-modal');
         toast('✅ อัปโหลดรูปซ่อมเสร็จเรียบร้อย');
         await reloadAll(true);
+        openPdfModal(docNo);
       } catch (err) {
         toast(err.message || 'อัปโหลดรูปไม่สำเร็จ', true);
       } finally { hideLoading(); }
