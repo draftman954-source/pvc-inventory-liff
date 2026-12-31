@@ -188,7 +188,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.8 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.9 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-white text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -858,7 +858,8 @@
       [8.1830, 100.0785], [8.1620, 100.0680], [8.1585, 100.0410],
       [8.1735, 100.0265], [8.1960, 100.0245]
     ];
-    const CACHE_KEY = 'pvc_dontro_cache_v28';
+    const CACHE_KEY = 'pvc_dontro_cache_v29';
+    const BOOT_ACTION_KEY = 'pvc_dontro_boot_action_v29';
     const LOGIN_LOOP_KEY = 'pvc_dontro_liff_login_ts';
 
     const state = {
@@ -986,7 +987,12 @@
       return raw;
     }
 
-    async function apiCall(action, payload = {}) {
+    function isUnknownActionError(err) {
+      const msg = String((err && err.message) || err || '');
+      return /ไม่พบคำสั่ง|unknown action|invalid action|unsupported action|action not found/i.test(msg);
+    }
+
+    async function apiCall(action, payload = {}, method = 'POST') {
       const uid = state.profile ? String(state.profile.userId || '').trim() : '';
       const displayName = state.profile ? String(state.profile.displayName || '').trim() : '';
       const pictureUrl = state.profile ? String(state.profile.pictureUrl || '').trim() : '';
@@ -1014,14 +1020,25 @@
         profile: { userId: uid, displayName, pictureUrl }
       };
 
-      const mergedPayload = Object.assign({}, authFields, payload);
-      const body = Object.assign({ action, payload: mergedPayload }, mergedPayload);
-
-      const res = await fetch(APP_CONFIG.GAS_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(body)
-      });
+      let res;
+      if (method === 'GET') {
+        const params = new URLSearchParams({
+          action,
+          userId: uid,
+          lineUserId: uid,
+          displayName,
+          idToken
+        });
+        res = await fetch(`${APP_CONFIG.GAS_URL}?${params.toString()}`, { method: 'GET' });
+      } else {
+        const mergedPayload = Object.assign({}, authFields, payload);
+        const body = Object.assign({ action, payload: mergedPayload }, mergedPayload);
+        res = await fetch(APP_CONFIG.GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(body)
+        });
+      }
 
       const text = await res.text();
       let data;
@@ -1030,10 +1047,25 @@
       } catch (e) {
         throw new Error('เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
       }
-      if (data && data.ok === false) {
+
+      const statusStr = String((data && data.status) || '').trim().toLowerCase();
+      if (data && (data.ok === false || data.success === false || statusStr === 'error' || statusStr === 'fail' || statusStr === 'failed')) {
         throw new Error(data.error || data.message || 'เกิดข้อผิดพลาดจากเซิร์ฟเวอร์');
       }
       return data;
+    }
+
+    async function apiCallWithFallback(actions, payload = {}) {
+      let lastErr = null;
+      for (let i = 0; i < actions.length; i++) {
+        try {
+          return await apiCall(actions[i], payload, 'POST');
+        } catch (err) {
+          lastErr = err;
+          if (!isUnknownActionError(err)) throw err;
+        }
+      }
+      throw lastErr || new Error('ไม่สามารถเรียกคำสั่งเซิร์ฟเวอร์ได้');
     }
 
     // Global Safety Nets
@@ -1163,7 +1195,7 @@
     }
 
     // =========================================================================
-    // 4. LIFF AUTHENTICATION & BOOTSTRAP (ANTI-LOOP PROTECTED)
+    // 4. LIFF AUTHENTICATION & SMART BOOTSTRAP (ANTI-LOOP PROTECTED)
     // =========================================================================
     function getCleanRedirectUri() {
       try {
@@ -1192,6 +1224,7 @@
       try {
         sessionStorage.removeItem(LOGIN_LOOP_KEY);
         localStorage.removeItem(CACHE_KEY);
+        localStorage.removeItem(BOOT_ACTION_KEY);
         if (typeof liff !== 'undefined' && liff.isLoggedIn && liff.isLoggedIn()) {
           liff.logout();
         }
@@ -1253,7 +1286,7 @@
               <button type="button" onclick="reloadAll(true)" class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold">🔄 ตรวจสอบสิทธิ์อีกครั้ง</button>
               <button type="button" onclick="forceLiffRelogin()" class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold">🔐 รีเฟรชล็อกอิน LINE</button>
             </div>
-            ${state.lastBootstrapDebug ? `<p class="text-[10px] text-slate-400 font-mono text-center break-all pt-1">v2.8 · ${escapeHtml(state.lastBootstrapDebug)}</p>` : ''}
+            ${state.lastBootstrapDebug ? `<p class="text-[10px] text-slate-400 font-mono text-center break-all pt-1">v2.9 · ${escapeHtml(state.lastBootstrapDebug)}</p>` : ''}
           </div>`;
       } else if (type === 'pending') {
         gate.innerHTML = `
@@ -1275,11 +1308,12 @@
           <div class="text-center space-y-3 py-3">
             <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center text-2xl">⚠️</div>
             <h2 class="font-extrabold text-base text-slate-800">ไม่สามารถเชื่อมต่อระบบได้</h2>
-            <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(extraMsg || 'กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง')}</p>
+            <p class="text-xs text-rose-700 font-semibold bg-rose-50 border border-rose-200 rounded-xl p-3 leading-relaxed break-words">${escapeHtml(extraMsg || 'กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง')}</p>
             <div class="grid grid-cols-2 gap-2 pt-1">
-              <button type="button" onclick="window.location.reload()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">🔄 โหลดใหม่</button>
-              <button type="button" onclick="startManualLiffLogin()" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">🔐 ล็อกอิน LINE</button>
+              <button type="button" onclick="reloadAll(true)" class="py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">🔄 ลองเชื่อมต่อใหม่</button>
+              <button type="button" onclick="forceLiffRelogin()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">🔐 ล็อกอิน LINE ใหม่</button>
             </div>
+            <p class="text-[10px] text-slate-400 font-mono">v2.9 · ID: ${escapeHtml(state.profile?.userId || '-')}</p>
           </div>`;
       }
     }
@@ -1292,7 +1326,7 @@
 
       setLoading('กำลังส่งคำขอลงทะเบียน...', 'บันทึกข้อมูลเข้าฐานข้อมูล Google Sheets');
       try {
-        await apiCall('registerUser', {
+        await apiCallWithFallback(['registerUser', 'register'], {
           displayName: state.profile ? state.profile.displayName : '',
           fullName,
           position,
@@ -1308,7 +1342,7 @@
 
     async function bootApp() {
       try {
-        setLoading('1/3 กำลังเชื่อมต่อ LINE LIFF...', 'เวอร์ชัน v2.8 · กรุณารอสักครู่');
+        setLoading('1/3 กำลังเชื่อมต่อ LINE LIFF...', 'เวอร์ชัน v2.9 · กรุณารอสักครู่');
 
         if (typeof liff === 'undefined') {
           showGate('error', 'ไม่สามารถโหลด LINE LIFF SDK ได้ กรุณาเปิดผ่านแอป LINE หรือเบราว์เซอร์ที่เชื่อมต่ออินเทอร์เน็ต');
@@ -1334,7 +1368,7 @@
 
         sessionStorage.removeItem(LOGIN_LOOP_KEY);
 
-        setLoading('2/3 กำลังอ่านข้อมูลบัญชี LINE...', 'เวอร์ชัน v2.8');
+        setLoading('2/3 กำลังอ่านข้อมูลบัญชี LINE...', 'เวอร์ชัน v2.9');
         let profile = null;
         try {
           profile = await withTimeout(liff.getProfile(), 6000, 'อ่านโปรไฟล์ LINE ช้าเกินกำหนด');
@@ -1348,13 +1382,12 @@
         }
         state.profile = profile;
 
-        // แสดงข้อมูลแคชทันทีถ้ามี เพื่อให้เปิดแอปเร็ว
         const cached = loadCache(profile.userId);
         const cachedUser = cached ? findCurrentUser(unwrapApiData(cached)) : null;
         if (cached && cachedUser && isActiveUserStatus(cachedUser)) {
           applyBootstrapData(cached);
           hideLoading();
-          reloadAll(false); // อัปเดตเบื้องหลังเงียบๆ
+          reloadAll(false);
           return;
         }
 
@@ -1384,15 +1417,57 @@
       } catch (_) {}
     }
 
+    function getBootstrapCandidates() {
+      const defaults = [
+        { method: 'POST', action: 'getBootstrap' },
+        { method: 'POST', action: 'init' },
+        { method: 'POST', action: 'getInitData' },
+        { method: 'POST', action: 'getAppData' },
+        { method: 'POST', action: 'getData' },
+        { method: 'POST', action: 'getAllData' },
+        { method: 'POST', action: 'bootstrap' },
+        { method: 'GET',  action: 'bootstrap' },
+        { method: 'GET',  action: 'getBootstrap' },
+        { method: 'GET',  action: 'init' }
+      ];
+      try {
+        const saved = JSON.parse(localStorage.getItem(BOOT_ACTION_KEY) || 'null');
+        if (saved && saved.action && saved.method) {
+          return [saved].concat(defaults.filter(c => !(c.action === saved.action && c.method === saved.method)));
+        }
+      } catch (_) {}
+      return defaults;
+    }
+
+    async function fetchBootstrapSmart() {
+      const candidates = getBootstrapCandidates();
+      const payload = {
+        displayName: state.profile ? state.profile.displayName : '',
+        pictureUrl: state.profile ? state.profile.pictureUrl : ''
+      };
+      let lastErr = null;
+      for (let i = 0; i < candidates.length; i++) {
+        const cand = candidates[i];
+        try {
+          const res = await apiCall(cand.action, payload, cand.method);
+          try { localStorage.setItem(BOOT_ACTION_KEY, JSON.stringify(cand)); } catch (_) {}
+          return res;
+        } catch (err) {
+          lastErr = err;
+          if (!isUnknownActionError(err)) {
+            throw err;
+          }
+        }
+      }
+      throw lastErr || new Error('ไม่พบคำสั่งเชื่อมต่อฐานข้อมูล (bootstrap)');
+    }
+
     async function reloadAll(showSpinner) {
       const refIcon = document.getElementById('refresh-icon');
       if (refIcon) refIcon.classList.add('animate-spin');
-      if (showSpinner) setLoading('กำลังซิงก์ข้อมูลล่าสุด...', 'เชื่อมต่อ Google Sheets');
+      if (showSpinner) setLoading('กำลังซิงก์ข้อมูลล่าสุด...', 'เชื่อมต่อ Google Sheets (v2.9)');
       try {
-        const raw = await apiCall('bootstrap', {
-          displayName: state.profile ? state.profile.displayName : '',
-          pictureUrl: state.profile ? state.profile.pictureUrl : ''
-        });
+        const raw = await fetchBootstrapSmart();
         const unwrapped = unwrapApiData(raw);
         const foundUser = findCurrentUser(unwrapped);
         if (state.profile && foundUser && isActiveUserStatus(foundUser)) {
@@ -1415,9 +1490,15 @@
 
     function unwrapApiData(raw) {
       if (!raw || typeof raw !== 'object') return {};
-      if (raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)) return raw.data;
-      if (raw.result && typeof raw.result === 'object' && !Array.isArray(raw.result)) return raw.result;
-      if (raw.payload && typeof raw.payload === 'object' && !Array.isArray(raw.payload)) return raw.payload;
+      if (raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)) {
+        return Object.assign({}, raw, raw.data);
+      }
+      if (raw.result && typeof raw.result === 'object' && !Array.isArray(raw.result)) {
+        return Object.assign({}, raw, raw.result);
+      }
+      if (raw.payload && typeof raw.payload === 'object' && !Array.isArray(raw.payload)) {
+        return Object.assign({}, raw, raw.payload);
+      }
       return raw;
     }
 
@@ -1466,11 +1547,9 @@
       }
 
       if (!state.user) {
-        let hasIdToken = false;
-        try { hasIdToken = !!(typeof liff !== 'undefined' && liff.getIDToken && liff.getIDToken()); } catch (_) {}
         const keys = raw && typeof raw === 'object' ? Object.keys(raw).join(',') : 'empty';
-        const stInfo = data.status || data.message || (raw && (raw.status || raw.message)) || '';
-        state.lastBootstrapDebug = `idToken:${hasIdToken ? 'yes' : 'no'} | keys:[${keys}]${stInfo ? ' | ' + stInfo : ''}`;
+        const msgInfo = (raw && (raw.message || raw.error)) || '';
+        state.lastBootstrapDebug = `keys:[${keys}]${msgInfo ? ' | ' + msgInfo : ''}`;
         showGate('register');
         return;
       }
@@ -1951,7 +2030,7 @@
       btn.disabled = true;
       setLoading('กำลังบันทึกใบเบิกและตัดสต็อก...', 'กรุณาอย่าปิดหน้าจอ');
       try {
-        const res = await apiCall('createRequisition', {
+        const res = await apiCallWithFallback(['createRequisition', 'submitRequisition', 'withdraw'], {
           items,
           locationText,
           workOrder,
@@ -2066,7 +2145,7 @@
 
       setLoading('กำลังบันทึกการคืนอุปกรณ์...', 'อัปเดตยอดสต็อกและบัญชี Ledger');
       try {
-        await apiCall('returnItems', {
+        await apiCallWithFallback(['returnItems', 'createReturn', 'returnStock'], {
           docNo,
           items,
           note: document.getElementById('ret-note').value.trim(),
@@ -2618,7 +2697,7 @@
     }
 
     // =========================================================================
-    // 12. ATTACH AFTER PHOTO MODAL (BACKEND ACTION: attachAfterPhoto)
+    // 12. ATTACH AFTER PHOTO MODAL (BACKEND ACTION FALLBACK)
     // =========================================================================
     function openAfterPhotoModal(docNo) {
       state.modalPhotoDocNo = docNo;
@@ -2658,16 +2737,10 @@
       setLoading('กำลังอัปโหลดรูปซ่อมเสร็จ...', 'บันทึกเข้า Google Drive และอัปเดตใบเบิก');
 
       try {
-        const payload = { docNo, photoBase64: base64, photoAfterBase64: base64 };
-        try {
-          await apiCall('attachAfterPhoto', payload);
-        } catch (err) {
-          if (String(err.message || '').includes('ไม่พบคำสั่ง')) {
-            await apiCall('uploadAfterPhoto', payload);
-          } else {
-            throw err;
-          }
-        }
+        await apiCallWithFallback(
+          ['attachAfterPhoto', 'uploadAfterPhoto', 'saveAfterPhoto', 'updateAfterPhoto'],
+          { docNo, photoBase64: base64, photoAfterBase64: base64 }
+        );
 
         const prevLocal = state.localPhotoCache[docNo] || [];
         state.localPhotoCache[docNo] = [...prevLocal, base64].slice(-2);
@@ -2742,7 +2815,7 @@
       if (!sku || qty <= 0) return toast('กรุณาเลือกอุปกรณ์และระบุจำนวนรับเข้า', true);
       setLoading('กำลังบันทึกรับวัสดุเข้าคลัง...', 'อัปเดตยอดสต็อก');
       try {
-        await apiCall('receiveStock', { sku, qty, unitMode, unitCost: unitCost ? Number(unitCost) : '', poNo, note });
+        await apiCallWithFallback(['receiveStock', 'addStock'], { sku, qty, unitMode, unitCost: unitCost ? Number(unitCost) : '', poNo, note });
         document.getElementById('rec-qty').value = 1;
         document.getElementById('rec-cost').value = '';
         document.getElementById('rec-po').value = '';
@@ -2795,7 +2868,7 @@
     async function executeVoid(docNo, reason) {
       setLoading('กำลังยกเลิกใบเบิกและคืนสต็อก...', docNo);
       try {
-        await apiCall('voidRequisition', { docNo, reason });
+        await apiCallWithFallback(['voidRequisition', 'cancelRequisition'], { docNo, reason });
         document.getElementById('void-reason').value = '';
         await reloadAll(false);
         hideLoading();
@@ -2930,7 +3003,7 @@
       const status = document.getElementById('us-' + targetUserId)?.value;
       setLoading('กำลังบันทึกสิทธิ์ผู้ใช้งาน...', '');
       try {
-        await apiCall('updateUser', { targetUserId, targetLineUserId: targetUserId, role, status });
+        await apiCallWithFallback(['updateUser', 'updateUserRole', 'saveUser'], { targetUserId, targetLineUserId: targetUserId, role, status });
         await reloadAll(false);
         hideLoading();
         renderAdminUsers();
@@ -2970,7 +3043,7 @@
       };
       setLoading('กำลังบันทึกการตั้งค่า...', '');
       try {
-        await apiCall('updateConfig', { updates, config: updates });
+        await apiCallWithFallback(['updateConfig', 'saveConfig'], { updates, config: updates });
         closeModal('settings-modal');
         await reloadAll(false);
         hideLoading();
