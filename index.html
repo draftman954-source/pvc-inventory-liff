@@ -233,7 +233,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.22 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.23 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-900 text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -690,7 +690,7 @@
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <h2 class="font-extrabold text-sm sm:text-base truncate">🛡️ แผงผู้ดูแลระบบ — กองช่าง ทต.ดอนตรอ</h2>
-            <p class="text-[11px] text-sky-100 truncate">รับของเข้า · Ledger/Void · แผนที่ดอนตรอ · จัดการผู้ใช้งาน</p>
+            <p class="text-[11px] text-sky-100 truncate">อนุมัติใบเบิก · รับของเข้า · ยกเลิก/บัญชี · แผนที่ · ผู้ใช้งาน</p>
           </div>
           <button type="button" onclick="closeModal('admin-modal')" class="shrink-0 px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold">ปิด ✕</button>
         </div>
@@ -702,12 +702,15 @@
       </div>
 
       <div class="p-4 space-y-3.5">
-        <div class="grid grid-cols-4 gap-1.5 bg-white p-1.5 rounded-2xl border border-sky-100 text-[11px] font-bold">
+        <div class="grid grid-cols-5 gap-1 bg-white p-1.5 rounded-2xl border border-sky-100 text-[11px] font-bold">
+          <button id="atab-approve" type="button" onclick="switchAdminTab('approve')" class="py-2 px-1 rounded-xl text-slate-600 hover:bg-slate-100">อนุมัติ</button>
           <button id="atab-receive" type="button" onclick="switchAdminTab('receive')" class="py-2 px-1 rounded-xl bg-sky-600 text-white">รับของเข้า</button>
-          <button id="atab-ledger" type="button" onclick="switchAdminTab('ledger')" class="py-2 px-1 rounded-xl text-slate-600 hover:bg-slate-100">Ledger/Void</button>
-          <button id="atab-map" type="button" onclick="switchAdminTab('map')" class="py-2 px-1 rounded-xl text-slate-600 hover:bg-slate-100">แผนที่ดอนตรอ</button>
+          <button id="atab-ledger" type="button" onclick="switchAdminTab('ledger')" class="py-2 px-1 rounded-xl text-slate-600 hover:bg-slate-100">ยกเลิก/บัญชี</button>
+          <button id="atab-map" type="button" onclick="switchAdminTab('map')" class="py-2 px-1 rounded-xl text-slate-600 hover:bg-slate-100">แผนที่</button>
           <button id="atab-users" type="button" onclick="switchAdminTab('users')" class="py-2 px-1 rounded-xl text-slate-600 hover:bg-slate-100">ผู้ใช้งาน</button>
         </div>
+
+        <div id="ap-approve" class="admin-sub hidden space-y-2.5"></div>
 
         <div id="ap-receive" class="admin-sub sw-card p-4 space-y-3">
           <h3 class="font-bold text-sm text-slate-800">รับวัสดุเข้าคลัง (รองรับ Multi-UOM)</h3>
@@ -833,6 +836,7 @@
         <div>
           <label class="font-semibold text-slate-500">สิทธิ์เปิดไฟล์ PDF/รูปบน Google Drive</label>
           <select id="cfg-DRIVE_SHARING_MODE" class="sw-input w-full mt-1 px-3 py-2">
+            <option value="">ใช้ค่าเดิม (ไม่เปลี่ยนแปลง)</option>
             <option value="ANYONE_WITH_LINK">ANYONE_WITH_LINK (ผู้ใช้งานเปิดดู PDF/รูปจากมือถือได้)</option>
             <option value="PRIVATE">PRIVATE (เฉพาะบัญชีเจ้าของ Google Drive)</option>
           </select>
@@ -879,7 +883,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.22';
+    const APP_VERSION = 'v2.23';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
@@ -899,8 +903,6 @@
       [8.1735, 100.0265], [8.1960, 100.0245]
     ];
     const CACHE_KEY = 'pvc_dontro_cache_v2';
-    const BOOT_ACTION_KEY = 'pvc_dontro_boot_action_v4';
-    const ACTION_CACHE_KEY = 'pvc_dontro_action_map_v2';
     const LOGIN_LOOP_KEY = 'pvc_dontro_liff_login_ts';
     const DRIVE_PHOTOS_CACHE_KEY = 'pvc_dontro_drive_photos_v2';
 
@@ -923,8 +925,9 @@
       requisitions: [],
       reqItems: [],
       itemsByDoc: new Map(),
-      serverSynced: false,
       reloadSeq: 0,
+      pendingIds: {},
+      localSignatures: {},
       historyLimit: HISTORY_PAGE_SIZE,
       ledger: [],
       users: [],
@@ -1152,6 +1155,8 @@
       if (nextIdx < arr.length) {
         img.dataset.fbIdx = String(nextIdx);
         img.src = arr[nextIdx];
+      } else if (img.closest('.sig-dotted-slot')) {
+        img.remove(); // โหลดลายเซ็นไม่ได้ ให้เหลือเส้นประไว้เซ็นปากกา
       }
     }
 
@@ -1382,6 +1387,9 @@
 
     function getDocRequesterSig(r) {
       if (!r) return '';
+      // เซ็นในเครื่องนี้: แสดงได้ทันทีแม้ไฟล์ใน Drive ตั้งเป็น PRIVATE
+      if (r.Requester_Sign_File_ID && state.localSignatures[r.Doc_No]) return state.localSignatures[r.Doc_No];
+      if (r.Requester_Sign_File_ID) return `https://drive.google.com/thumbnail?id=${encodeURIComponent(r.Requester_Sign_File_ID)}&sz=w500`;
       const cand = r.Requester_Sign_Url || r.Req_Sign_Url || r.Sign_Requester_Url || r.Signature_Url || r.Requester_Signature || r.Req_Sig || '';
       const s = String(cand || '').trim();
       if (!s) return '';
@@ -1427,7 +1435,7 @@
         Category: String(row.Category ?? row.category ?? 'ทั่วไป').trim() || 'ทั่วไป',
         Base_Unit: String(row.Base_Unit ?? row.baseUnit ?? row.Unit ?? 'ชิ้น').trim(),
         Purchase_Unit: String(row.Purchase_Unit ?? row.purchaseUnit ?? '').trim(),
-        Conversion_Rate: Math.max(1, Number(row.Conversion_Rate ?? row.conversionRate ?? 1) || 1),
+        Conversion_Rate: Math.max(1, Number(row.Conversion_Rate ?? row.Conversion_Factor ?? row.conversionRate ?? 1) || 1),
         Current_Stock: Number(row.Current_Stock ?? row.currentStock ?? row.Stock ?? 0) || 0,
         Reorder_Point: Number(row.Reorder_Point ?? row.reorderPoint ?? row.Min_Stock ?? 0) || 0,
         Unit_Cost: Number(row.Unit_Cost ?? row.unitCost ?? row.Price ?? 0) || 0,
@@ -1444,7 +1452,7 @@
         Doc_No: docNo,
         Created_At: String(row.Created_At ?? row.createdAt ?? row.Date ?? '').trim(),
         Requester_Name: String(row.Requester_Name ?? row.requesterName ?? '').trim(),
-        Requester_User_ID: String(row.Requester_User_ID ?? row.requesterUserId ?? row.Line_User_ID ?? '').trim(),
+        Requester_User_ID: String(row.Requester_User_ID ?? row.Requester_ID ?? row.requesterUserId ?? row.Line_User_ID ?? '').trim(),
         Location_Text: String(row.Location_Text ?? row.locationText ?? row.Location ?? '').trim(),
         Budget_Category: String(row.Budget_Category ?? row.budgetCategory ?? row.Budget ?? 'ซ่อมบำรุงปกติ').trim(),
         Status: String(row.Status ?? row.status ?? 'COMPLETED').trim(),
@@ -1512,43 +1520,8 @@
     }
 
     // =========================================================================
-    // 4. API CLIENT WITH AUTOMATIC ACTION FALLBACK & TOKEN AUTH
+    // 4. API CLIENT WITH TOKEN AUTH (ชื่อคำสั่งต้องตรงกับ handleLiffApi_ ใน Code.gs)
     // =========================================================================
-    function isUnknownActionError(err) {
-      const msg = String((err && err.message) || err || '').toLowerCase();
-      return msg.includes('ไม่พบคำสั่ง') ||
-        msg.includes('ไม่รู้จักคำสั่ง') ||
-        msg.includes('ไม่รองรับคำสั่ง') ||
-        msg.includes('unknown action') ||
-        msg.includes('invalid action') ||
-        msg.includes('unsupported action') ||
-        msg.includes('action not found') ||
-        msg.includes('not implemented');
-    }
-
-    function loadActionMap() {
-      try {
-        const parsed = JSON.parse(storageGet(localStorage, ACTION_CACHE_KEY) || '{}');
-        return parsed && typeof parsed === 'object' ? parsed : {};
-      } catch (_) {
-        return {};
-      }
-    }
-
-    function saveActionMapEntry(groupKey, actionName) {
-      const map = loadActionMap();
-      map[groupKey] = actionName;
-      storageSet(localStorage, ACTION_CACHE_KEY, JSON.stringify(map));
-    }
-
-    function removeActionMapEntry(groupKey) {
-      const map = loadActionMap();
-      if (map[groupKey]) {
-        delete map[groupKey];
-        storageSet(localStorage, ACTION_CACHE_KEY, JSON.stringify(map));
-      }
-    }
-
     // code: AUTH = ยังไม่ล็อกอิน, UNCERTAIN = ไม่รู้ว่าเซิร์ฟเวอร์บันทึกไปแล้วหรือยัง
     function makeError(message, code) {
       const err = new Error(message);
@@ -1556,60 +1529,32 @@
       return err;
     }
 
-    async function apiCall(action, payload = {}, method = 'POST') {
+    async function apiCall(action, payload = {}) {
       if (!(await ensureAuth())) {
         throw makeError('กรุณาเข้าสู่ระบบด้วย LINE ก่อนใช้งาน', 'AUTH');
       }
-      const uid = state.profile ? state.profile.userId : '';
-      const displayName = state.profile ? state.profile.displayName : '';
-      const pictureUrl = state.profile ? state.profile.pictureUrl : '';
-
-      let url = APP_CONFIG.GAS_URL;
-      let options = {};
-
-      if (method === 'GET') {
-        const qs = new URLSearchParams({
+      // ส่งแบบ POST เท่านั้น เพื่อไม่ให้ token ของ LINE ไปอยู่ใน URL
+      const options = {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
           action,
-          userId: uid,
-          lineUserId: uid,
-          displayName,
-          idToken: state.idToken || '',
-          accessToken: state.accessToken || '',
-          _: String(Date.now())
-        });
-        Object.keys(payload || {}).forEach(k => {
-          const v = payload[k];
-          if (v !== undefined && v !== null && typeof v !== 'object') qs.set(k, String(v));
-        });
-        url = `${APP_CONFIG.GAS_URL}?${qs.toString()}`;
-        options = { method: 'GET', redirect: 'follow' };
-      } else {
-        const bodyObj = {
-          action,
-          userId: uid,
-          lineUserId: uid,
-          displayName,
-          pictureUrl,
+          userId: state.profile.userId,
           idToken: state.idToken || '',
           accessToken: state.accessToken || '',
           ...payload
-        };
-        options = {
-          method: 'POST',
-          redirect: 'follow',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(bodyObj)
-        };
-      }
+        })
+      };
 
       const controller = new AbortController();
-      const timeoutMs = action.toLowerCase().includes('photo') || action.toLowerCase().includes('requisition') || action.toLowerCase().includes('return') ? 45000 : 25000;
+      const timeoutMs = action === 'init' ? 30000 : 90000; // การเบิก/อนุมัติต้องสร้าง PDF จึงใช้เวลานาน
       const timer = setTimeout(() => controller.abort(), timeoutMs);
 
       let resp;
       let text = '';
       try {
-        resp = await fetch(url, { ...options, signal: controller.signal });
+        resp = await fetch(APP_CONFIG.GAS_URL, { ...options, signal: controller.signal });
         text = await resp.text();
       } catch (netErr) {
         if (netErr && netErr.name === 'AbortError') {
@@ -1631,41 +1576,20 @@
       if (json && typeof json === 'object') {
         const stLower = String(json.status || '').toLowerCase();
         if (json.ok === false || json.success === false || stLower === 'error' || stLower === 'fail') {
-          throw new Error(json.message || json.error || `คำสั่ง ${action} ไม่สำเร็จ`);
+          throw makeError(json.message || json.error || `คำสั่ง ${action} ไม่สำเร็จ`, json.code || 'SERVER');
         }
       }
       return json;
     }
 
-    async function apiCallWithFallback(actions, payload = {}) {
-      const groupKey = actions[0] || '';
-      const map = loadActionMap();
-      const cachedAction = map[groupKey];
-      const ordered = cachedAction && actions.includes(cachedAction)
-        ? [cachedAction, ...actions.filter(a => a !== cachedAction)]
-        : actions;
-
-      let lastErr = null;
-      let allUnknown = true;
-      for (let i = 0; i < ordered.length; i++) {
-        const act = ordered[i];
-        try {
-          const res = await apiCall(act, payload, 'POST');
-          if (groupKey && act !== cachedAction) saveActionMapEntry(groupKey, act);
-          return res;
-        } catch (err) {
-          lastErr = err;
-          if (!isUnknownActionError(err)) {
-            allUnknown = false;
-            throw err;
-          }
-          if (groupKey && act === cachedAction) removeActionMapEntry(groupKey);
-        }
-      }
-      if (allUnknown && ordered.length > 1) {
-        throw new Error(`ไม่พบคำสั่งที่รองรับในหลังบ้าน Code.gs (ลองแล้ว ${ordered.length} ชื่อ เช่น ${ordered.slice(0, 5).join(', ')})`);
-      }
-      throw lastErr || new Error('ไม่สามารถเรียกคำสั่งเซิร์ฟเวอร์ได้');
+    // เลขอ้างอิงคำขอ: เนื้อหาเดิมใช้เลขเดิม เซิร์ฟเวอร์จึงรู้ว่าเป็นการกดซ้ำและไม่ตัดสต็อกสองครั้ง
+    function getRequestId(kind, content) {
+      const key = JSON.stringify(content);
+      const cur = state.pendingIds[kind];
+      if (cur && cur.key === key) return cur.id;
+      const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      state.pendingIds[kind] = { key, id };
+      return id;
     }
 
     // =========================================================================
@@ -1865,7 +1789,6 @@
 
     async function forceLiffRelogin() {
       storageRemove(localStorage, CACHE_KEY);
-      storageRemove(localStorage, BOOT_ACTION_KEY);
       const liffUrl = `https://liff.line.me/${APP_CONFIG.LIFF_ID}`;
 
       // ในแอป LINE เรียก liff.login() ไม่ได้ ต้องเปิดลิงก์ LIFF ใหม่เพื่อรับสิทธิ์ใหม่
@@ -1961,14 +1884,7 @@
 
       setLoading('กำลังส่งคำขอลงทะเบียน...', 'บันทึกข้อมูลไปยัง Google Sheets', true);
       try {
-        await apiCallWithFallback(['registerUser', 'register', 'submitRegistration'], {
-          fullName,
-          Full_Name: fullName,
-          position,
-          Position: position,
-          phone,
-          Phone: phone
-        });
+        await apiCall('register', { fullName, position, phone });
         toast('✅ ส่งคำขอลงทะเบียนเรียบร้อย รอ Admin อนุมัติ');
         await reloadAll(false);
         hideLoading();
@@ -2111,47 +2027,6 @@
       } catch (_) {}
     }
 
-    function loadSavedBootEndpoint() {
-      try {
-        const raw = storageGet(localStorage, BOOT_ACTION_KEY);
-        if (!raw) return null;
-        if (raw.startsWith('{')) {
-          const obj = JSON.parse(raw);
-          if (obj && obj.act && obj.method) return obj;
-        }
-        return { act: raw, method: 'POST' };
-      } catch (_) {
-        return null;
-      }
-    }
-
-    function saveBootEndpoint(act, method) {
-      storageSet(localStorage, BOOT_ACTION_KEY, JSON.stringify({ act, method }));
-    }
-
-    function raceFirstSuccess(promises) {
-      return new Promise((resolve, reject) => {
-        let remaining = promises.length;
-        if (!remaining) return reject(new Error('ไม่มีคำสั่งเชื่อมต่อให้ทดสอบ'));
-        let firstRealErr = null;
-        let lastErr = null;
-        let settled = false;
-        promises.forEach(p => {
-          Promise.resolve(p).then(val => {
-            if (!settled) {
-              settled = true;
-              resolve(val);
-            }
-          }).catch(err => {
-            if (!firstRealErr && !isUnknownActionError(err)) firstRealErr = err;
-            lastErr = err;
-            remaining -= 1;
-            if (remaining === 0 && !settled) reject(firstRealErr || lastErr);
-          });
-        });
-      });
-    }
-
     // ถ้าเชื่อมต่อ LINE ไม่สำเร็จจะล้าง promise ทิ้ง เพื่อให้ปุ่ม "ลองเชื่อมต่อใหม่" เริ่มใหม่ได้จริง
     function ensureAuth() {
       if (state.authReady) return Promise.resolve(true);
@@ -2288,47 +2163,18 @@
         (known.some(k => k in d) || Object.keys(d).some(k => /regist/i.test(k)) || /regist/i.test(String(d.status || ''))));
     }
 
-    async function callBootstrap(act, method) {
-      const res = await apiCall(act, {}, method);
-      if (!isBootstrapResponse(res)) {
-        throw makeError(`คำสั่ง ${act} (${method}) ไม่ได้ส่งข้อมูลระบบกลับมา [${Object.keys(res || {}).join(', ')}]`, 'NOT_BOOTSTRAP');
-      }
-      return { res, act, method };
-    }
-
     async function fetchBootstrapData() {
-      const saved = loadSavedBootEndpoint();
-      if (saved) {
-        try {
-          return await callBootstrap(saved.act, saved.method);
-        } catch (err) {
-          // ยังเข้าระบบไม่ได้: ลองช่องทางอื่นต่อ ไม่หยุดที่ช่องทางที่จำไว้
-          const wrongEndpoint = isUnknownActionError(err) || err.code === 'NOT_BOOTSTRAP';
-          if (err.code === 'AUTH' || (state.booted && !wrongEndpoint)) throw err;
-          storageRemove(localStorage, BOOT_ACTION_KEY);
-        }
+      let res;
+      try {
+        res = await apiCall('init');
+      } catch (err) {
+        if (err.code !== 'UNCERTAIN') throw err;
+        res = await apiCall('init'); // อ่านข้อมูลอย่างเดียว ลองซ้ำได้อย่างปลอดภัย
       }
-
-      // ลอง POST ให้ครบก่อน เพราะ GET แนบ token ไปใน URL และมักเป็นแค่หน้าตรวจสถานะ
-      const groups = [
-        [['getBootstrap', 'POST'], ['bootstrap', 'POST']],
-        [['init', 'POST'], ['getInitData', 'POST'], ['getAllData', 'POST'], ['getData', 'POST']],
-        [['getBootstrap', 'GET'], ['bootstrap', 'GET'], ['init', 'GET'], ['getInitData', 'GET'], ['getAllData', 'GET'], ['getData', 'GET']]
-      ];
-      let realErr = null;
-      let lastErr = null;
-      for (const group of groups) {
-        try {
-          const hit = await raceFirstSuccess(group.map(([act, method]) => callBootstrap(act, method)));
-          saveBootEndpoint(hit.act, hit.method);
-          return hit;
-        } catch (err) {
-          if (err.code === 'AUTH') throw err;
-          if (!realErr && !isUnknownActionError(err) && err.code !== 'NOT_BOOTSTRAP') realErr = err;
-          lastErr = err;
-        }
+      if (!isBootstrapResponse(res)) {
+        throw makeError(`เซิร์ฟเวอร์ไม่ได้ส่งข้อมูลระบบกลับมา [${Object.keys(res || {}).join(', ')}]`, 'SERVER');
       }
-      throw realErr || lastErr;
+      return res;
     }
 
     // คืนค่า true เมื่อได้ข้อมูลล่าสุดจากเซิร์ฟเวอร์และแสดงผลแล้ว
@@ -2338,12 +2184,12 @@
       if (refIcon) refIcon.classList.add('animate-spin');
       if (showSpinner) setLoading('กำลังซิงก์ข้อมูลล่าสุด...', `เชื่อมต่อ Google Sheets (${APP_VERSION})`);
       try {
-        const { res, act, method } = await fetchBootstrapData();
+        const res = await fetchBootstrapData();
         if (seq !== state.reloadSeq) return false; // มีคำขอใหม่กว่าแล้ว ไม่เอาข้อมูลเก่ามาทับ
         const data = unwrapApiData(res);
         const topKeys = Object.keys(res || {}).join(',');
         const stTxt = (res && (res.status || (res.ok ? 'ok' : ''))) || '';
-        state.lastBootstrapDebug = `act:${act}(${method}) | idToken:${state.idToken ? 'yes' : 'no'} | keys:[${topKeys}] | ${stTxt}`;
+        state.lastBootstrapDebug = `act:init | idToken:${state.idToken ? 'yes' : 'no'} | keys:[${topKeys}] | ${stTxt}`;
 
         const user = findCurrentUser(data, state.profile ? state.profile.userId : '');
         const normalized = {
@@ -2375,7 +2221,6 @@
 
         saveBootstrapCache(normalized);
         applyBootstrapData(normalized, true);
-        state.serverSynced = true;
         if (showSpinner) toast('✅ อัปเดตข้อมูลล่าสุดแล้ว');
         return true;
       } catch (err) {
@@ -2479,7 +2324,7 @@
 
       if (dot) {
         const pendingUsers = state.users.filter(u => u.Status === 'PENDING').length;
-        dot.classList.toggle('hidden', pendingUsers === 0);
+        dot.classList.toggle('hidden', pendingUsers + getPendingApprovals().length === 0);
       }
     }
 
@@ -2853,19 +2698,10 @@
       );
     }
 
-    // หลังเน็ตหลุด/หมดเวลา: ตรวจว่าเซิร์ฟเวอร์บันทึกใบเบิกนี้ไปแล้วหรือยัง เพื่อไม่ให้กดซ้ำแล้วตัดสต็อกสองครั้ง
-    async function findSavedRequisition(knownDocs, locationText, items) {
-      if (!(await reloadAll(false)) || !knownDocs) return null;
-      const signature = list => list.map(x => `${x.sku}:${x.qty}`).sort().join('|');
-      const wanted = signature(items);
-      const now = parseThaiDateParts(new Date().toISOString());
-      return state.requisitions.find(r => {
-        if (knownDocs.has(r.Doc_No) || r.Location_Text !== locationText) return false;
-        const dt = parseThaiDateParts(r.Created_At);
-        if (dt.day !== now.day || dt.month !== now.month || dt.yearBE !== now.yearBE) return false;
-        if (r.Requester_User_ID && r.Requester_User_ID !== state.profile?.userId) return false;
-        return signature(getDocItems(r.Doc_No).map(it => ({ sku: it.SKU, qty: it.Qty_Issued }))) === wanted;
-      }) || null;
+    // เมื่อบันทึกไม่สำเร็จ: ตรวจจากเลขอ้างอิงว่าเซิร์ฟเวอร์บันทึกใบนี้ไปแล้วหรือยัง
+    async function findSavedRequisition(requestId) {
+      if (!(await reloadAll(false))) return null;
+      return state.requisitions.find(r => String(r.Request_ID || '') === requestId) || null;
     }
 
     async function submitWithdraw() {
@@ -2890,69 +2726,61 @@
 
       const items = keys.map(sku => {
         const it = state.inventory.find(i => i.SKU === sku);
-        return {
-          sku,
-          SKU: sku,
-          itemName: it ? it.Item_Name : sku,
-          qty: state.cart[sku],
-          qtyIssued: state.cart[sku],
-          unit: it ? it.Base_Unit : '',
-          unitCost: it ? it.Unit_Cost : 0
-        };
+        return { sku, qty: state.cart[sku], unit: it ? it.Base_Unit : '' };
       });
 
       const btn = document.getElementById('btn-submit-withdraw');
       if (btn) btn.disabled = true;
       setLoading('กำลังบันทึกใบเบิกและตัดสต็อก...', 'อัปโหลดรูปและลายเซ็นเข้า Google Drive', true);
 
-      const knownDocs = state.serverSynced ? new Set(state.requisitions.map(r => r.Doc_No)) : null;
+      const requestId = getRequestId('withdraw', { items, fullLocation, combinedReporter, budget, note });
+      const photos = [...state.afterPhotos];
+      let photoWarning = '';
       try {
         let res;
         try {
-          res = await apiCallWithFallback(['createRequisition', 'submitRequisition', 'withdrawStock', 'createWithdraw'], {
+          res = await apiCall('withdraw', {
+            requestId,
             items,
             locationText: fullLocation,
-            Location_Text: fullLocation,
             budgetCategory: budget,
-            Budget_Category: budget,
             workOrderNo: combinedReporter,
-            Work_Order_No: combinedReporter,
-            reporterName,
-            reporterPhone,
-            remark: note,
             note,
-            jobLat: state.gps ? state.gps.lat : '',
-            jobLng: state.gps ? state.gps.lng : '',
-            photoBeforeBase64: '',
-            photoAfterBase64: state.afterPhotos[0] || '',
-            photoAfter2Base64: state.afterPhotos[1] || '',
-            afterPhotos: state.afterPhotos,
-            requesterSignatureBase64: sigData,
+            lat: state.gps ? state.gps.lat : '',
+            lng: state.gps ? state.gps.lng : '',
+            photosAfterBase64: photos,
             signatureBase64: sigData,
             embedSignature: embedSig
           });
         } catch (err) {
-          if (err.code !== 'UNCERTAIN') throw err;
-          setLoading('การเชื่อมต่อขัดข้อง กำลังตรวจสอบว่าบันทึกแล้วหรือยัง...', '', true);
-          const saved = await findSavedRequisition(knownDocs, fullLocation, items);
-          if (!saved) throw new Error('ยังยืนยันผลการบันทึกไม่ได้ กรุณาดูแท็บ "ประวัติการเบิก" ก่อนกดซ้ำ เพื่อไม่ให้ตัดสต็อกสองครั้ง');
-          res = { docNo: saved.Doc_No };
+          if (err.code === 'AUTH') throw err;
+          setLoading('กำลังตรวจสอบว่าบันทึกแล้วหรือยัง...', '', true);
+          const saved = await findSavedRequisition(requestId);
+          if (!saved && err.code === 'UNCERTAIN') {
+            throw new Error('ยังยืนยันผลการบันทึกไม่ได้ กรุณารอสักครู่แล้วกดยืนยันอีกครั้งโดยไม่แก้ข้อมูล ระบบจะไม่ตัดสต็อกซ้ำ');
+          }
+          if (!saved) throw err;
+          res = { docNo: saved.Doc_No, docStatus: saved.Status, photoAfterUrls: extractUrlsFromAny(saved.Photo_After_Url) };
         }
 
-        const d = unwrapApiData(res);
-        const docNo = d.docNo || d.Doc_No || (d.requisition && d.requisition.Doc_No) || '';
-        const returnedUrls = [
-          ...extractUrlsFromAny(d.photoAfterUrls),
-          ...extractUrlsFromAny(d.photoAfterUrl),
-          ...extractUrlsFromAny(d.Photo_After_Url),
-          ...extractUrlsFromAny(d.Photo_After_2_Url),
-          ...extractUrlsFromAny(d.photoUrls)
-        ].filter(u => /^https?:\/\//i.test(u));
-
+        const docNo = res.docNo || '';
+        const savedUrls = extractUrlsFromAny(res.photoAfterUrls);
+        if (docNo && photos.length && !savedUrls.length) {
+          // Code.gs รุ่นเดิมไม่รับรูปหลังซ่อมพร้อมใบเบิก และเก็บได้ใบละ 1 รูป จึงส่งรูปแรกตามไป
+          setLoading('กำลังอัปโหลดรูปซ่อมเสร็จ...', docNo, true);
+          try {
+            const up = await apiCall('attachPhoto', { docNo, photoAfterBase64: photos[0] });
+            savedUrls.push(...extractUrlsFromAny(up.photoUrl));
+            if (photos.length > 1) photoWarning = 'บันทึกรูปได้ 1 จาก 2 รูป (ต้องอัปเดต Code.gs จึงจะเก็บได้ 2 รูป)';
+          } catch (_) {
+            photoWarning = 'ใบเบิกบันทึกแล้ว แต่อัปโหลดรูปไม่สำเร็จ กรุณาแนบรูปอีกครั้งในประวัติการเบิก';
+          }
+        }
         if (docNo) {
-          if (returnedUrls.length) saveDrivePhotosCacheEntry(docNo, returnedUrls);
-          else if (state.afterPhotos.length) state.localMemoryPhotos[docNo] = [...state.afterPhotos];
+          if (savedUrls.length) saveDrivePhotosCacheEntry(docNo, savedUrls);
+          state.localSignatures[docNo] = sigData;
         }
+        delete state.pendingIds.withdraw;
 
         state.cart = {};
         state.afterPhotos = [];
@@ -2969,7 +2797,8 @@
 
         await reloadAll(false);
         hideLoading();
-        toast(`✅ เบิกอุปกรณ์สำเร็จ ${docNo ? '(' + docNo + ')' : ''}`);
+        if (photoWarning) toast(photoWarning, true);
+        else toast(`✅ เบิกอุปกรณ์สำเร็จ ${docNo ? '(' + docNo + ')' : ''}${res.docStatus === 'PENDING_APPROVAL' ? ' · รอ Admin อนุมัติ' : ''}`);
         if (docNo && state.requisitions.some(r => r.Doc_No === docNo)) openPdfModal(docNo);
       } catch (err) {
         hideLoading();
@@ -2988,6 +2817,7 @@
       const docs = state.requisitions.filter(r => {
         if (isReqCancelled(r)) return false;
         const its = getDocItems(r.Doc_No);
+        if (['PENDING_APPROVAL'].includes(r.Status)) return false; // ต้องอนุมัติก่อนจึงคืนได้
         return !its.length || its.some(it => getReturnableQty(it) > 0); // ซ่อนใบที่คืนครบแล้ว
       });
       const prev = sel.value;
@@ -3071,20 +2901,7 @@
           const itemMeta = docItems.find(it => it.SKU === sku) || state.inventory.find(it => it.SKU === sku);
           const rem = docItems.filter(it => it.SKU === sku).reduce((sum, it) => sum + getReturnableQty(it), 0);
           if (qtyGood + qtyScrap > rem) overMsg = `${itemMeta?.Item_Name || sku}: คืนของดี + ซากชำรุดรวม ${qtyGood + qtyScrap} เกินจำนวนที่คืนได้ (${rem})`;
-          items.push({
-            sku,
-            SKU: sku,
-            itemName: itemMeta ? (itemMeta.Item_Name || '') : '',
-            qtyGood,
-            goodQty: qtyGood,
-            qtyReturnedGood: qtyGood,
-            Qty_Returned_Good: qtyGood,
-            qtyScrap,
-            scrapQty: qtyScrap,
-            qtyReturnedScrap: qtyScrap,
-            Qty_Returned_Scrap: qtyScrap,
-            qty: qtyGood + qtyScrap
-          });
+          items.push({ sku, goodQty: qtyGood, scrapQty: qtyScrap });
         }
       });
 
@@ -3098,42 +2915,16 @@
       const btn = document.getElementById('btn-submit-return');
       if (btn) btn.disabled = true;
 
-      const returnActions = [
-        'returnRequisition',
-        'returnMaterials',
-        'returnMaterial',
-        'returnEquipment',
-        'returnGoods',
-        'return',
-        'processReturn',
-        'recordReturn',
-        'saveReturn',
-        'submitReturn',
-        'returnRequisitionItems',
-        'returnItems',
-        'createReturn',
-        'returnStock'
-      ];
-
       setLoading('กำลังบันทึกการคืนอุปกรณ์...', `อัปเดตยอดสต็อกและบัญชี Ledger (${APP_VERSION})`, true);
       try {
-        await apiCallWithFallback(returnActions, {
-          docNo,
-          Doc_No: docNo,
+        await apiCall('return', {
+          requestId: getRequestId('return', { docNo, items, noteText }),
           refDocNo: docNo,
-          Ref_Doc_No: docNo,
           items,
-          returnItems: items,
-          returns: items,
           note: noteText,
-          returnNote: noteText,
-          remark: noteText,
-          signatureBase64: sigData,
-          returnSignatureBase64: sigData,
-          requesterSignatureBase64: sigData,
-          signBase64: sigData,
-          signature: sigData
+          signatureBase64: sigData
         });
+        delete state.pendingIds.return;
         document.getElementById('ret-note').value = '';
         document.getElementById('ret-items').innerHTML = '';
         if (sigPads.ret) sigPads.ret.clear();
@@ -3543,19 +3334,7 @@
       setLoading('กำลังอัปโหลดรูปซ่อมเสร็จ...', docNo, true);
 
       try {
-        const res = await apiCallWithFallback(
-          ['attachAfterPhoto', 'uploadAfterPhoto', 'addAfterPhoto', 'saveAfterPhoto', 'updateAfterPhoto', 'attachPhoto', 'uploadPhoto'],
-          {
-            docNo,
-            Doc_No: docNo,
-            photoBase64: state.modalAfterPhoto,
-            photoAfterBase64: state.modalAfterPhoto,
-            imageBase64: state.modalAfterPhoto,
-            base64: state.modalAfterPhoto,
-            fileName: `${docNo}_after_${Date.now()}.jpg`,
-            mimeType: 'image/jpeg'
-          }
-        );
+        const res = await apiCall('attachPhoto', { docNo, photoAfterBase64: state.modalAfterPhoto });
 
         const d = unwrapApiData(res);
         const urls = [
@@ -3873,14 +3652,68 @@
     function openAdminModal() {
       if (!state.isAdmin) return toast('เฉพาะผู้ดูแลระบบเท่านั้น', true);
       document.getElementById('admin-modal')?.classList.remove('hidden');
-      switchAdminTab('receive');
+      switchAdminTab(getPendingApprovals().length ? 'approve' : 'receive');
+    }
+
+    function getPendingApprovals() {
+      return state.requisitions.filter(r => r.Status === 'PENDING_APPROVAL');
+    }
+
+    function renderAdminApprovals() {
+      const wrap = document.getElementById('ap-approve');
+      if (!wrap) return;
+      wrap.innerHTML = getPendingApprovals().map(r => `
+        <div class="sw-card p-4 border-l-4 border-l-amber-500 space-y-2.5 text-xs">
+          <div class="flex justify-between items-start gap-2">
+            <div class="min-w-0">
+              <p class="font-extrabold text-sm text-slate-800">${escapeHtml(r.Doc_No)}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(parseThaiDateParts(r.Created_At).displayDate)} · ${escapeHtml(r.Requester_Name || '-')}</p>
+            </div>
+            <span class="shrink-0 font-extrabold text-sm text-amber-700">${r.Material_Total_Baht.toLocaleString('th-TH')} บ.</span>
+          </div>
+          <p class="text-slate-700">📍 ${escapeHtml(r.Location_Text || '-')}</p>
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100 space-y-1">
+            ${getDocItems(r.Doc_No).map(it => `<div class="flex justify-between gap-2"><span class="truncate">${escapeHtml(it.Item_Name)}</span><b class="shrink-0">${it.Qty_Issued} ${escapeHtml(it.Unit)}</b></div>`).join('')}
+          </div>
+          <input type="text" data-reject-reason="${escapeHtml(r.Doc_No)}" placeholder="เหตุผล (จำเป็นเมื่อไม่อนุมัติ)" class="sw-input w-full px-3 py-2" />
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="decideRequisition('${escapeAttrJs(r.Doc_No)}', false)" class="py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold">ไม่อนุมัติ</button>
+            <button type="button" onclick="decideRequisition('${escapeAttrJs(r.Doc_No)}', true)" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">✓ อนุมัติ</button>
+          </div>
+        </div>`).join('') || '<div class="sw-card p-6 text-center text-xs text-slate-400">ไม่มีใบเบิกรออนุมัติ</div>';
+    }
+
+    function decideRequisition(docNo, isApprove) {
+      const input = Array.from(document.querySelectorAll('[data-reject-reason]')).find(el => el.dataset.rejectReason === docNo);
+      const reason = (input?.value || '').trim();
+      if (!isApprove && !reason) return toast('กรุณาระบุเหตุผลที่ไม่อนุมัติ', true);
+      openConfirmDialog(
+        `${isApprove ? 'อนุมัติ' : 'ไม่อนุมัติ'}ใบเบิก ${docNo}`,
+        isApprove ? 'ระบบจะบันทึกชื่อคุณเป็นผู้อนุมัติและสร้างใบเบิก PDF ใหม่' : `ระบบจะคืนยอดวัสดุเข้าคลังและแจ้งผู้เบิก เหตุผล: ${reason}`,
+        async () => {
+          setLoading('กำลังบันทึกผลการอนุมัติ...', docNo, true);
+          try {
+            await apiCall(isApprove ? 'approve' : 'reject', { docNo, reason });
+            await reloadAll(false);
+            toast(isApprove ? `✅ อนุมัติ ${docNo} แล้ว` : `ไม่อนุมัติ ${docNo} และคืนสต็อกแล้ว`);
+          } catch (err) {
+            // เซิร์ฟเวอร์อาจบันทึกผลแล้วแต่สร้าง PDF ไม่สำเร็จ จึงดูสถานะจริงก่อนแจ้ง
+            const fresh = err.code !== 'AUTH' && await reloadAll(false);
+            const now = fresh ? state.requisitions.find(r => r.Doc_No === docNo) : null;
+            if (now && now.Status !== 'PENDING_APPROVAL') toast(`บันทึกผลของ ${docNo} แล้ว (สถานะ: ${now.Status}) แต่มีขั้นตอนท้ายไม่สำเร็จ`, true);
+            else toast(err.message || 'บันทึกผลการอนุมัติไม่สำเร็จ', true);
+          }
+          hideLoading();
+          renderAdminApprovals();
+        }
+      );
     }
 
     function switchAdminTab(sub) {
       document.querySelectorAll('.admin-sub').forEach(el => el.classList.add('hidden'));
       document.getElementById('ap-' + sub)?.classList.remove('hidden');
 
-      ['receive', 'ledger', 'map', 'users'].forEach(k => {
+      ['approve', 'receive', 'ledger', 'map', 'users'].forEach(k => {
         const b = document.getElementById('atab-' + k);
         if (!b) return;
         b.className = k === sub
@@ -3888,7 +3721,8 @@
           : 'py-2 px-1 rounded-xl text-slate-600 hover:bg-slate-100';
       });
 
-      if (sub === 'receive') renderAdminReceive();
+      if (sub === 'approve') renderAdminApprovals();
+      else if (sub === 'receive') renderAdminReceive();
       else if (sub === 'ledger') renderAdminLedger();
       else if (sub === 'map') setTimeout(renderAdminMap, 120);
       else if (sub === 'users') renderAdminUsers();
@@ -3931,15 +3765,16 @@
       if (unitCost && !(Number(unitCost) >= 0)) return toast('ต้นทุนต่อหน่วยต้องไม่ติดลบ', true);
       setLoading('กำลังบันทึกรับวัสดุเข้าคลัง...', 'อัปเดตยอดสต็อก', true);
       try {
-        await apiCallWithFallback(['receiveStock', 'addStock'], {
+        await apiCall('receive', {
+          requestId: getRequestId('receive', { sku, qty, unitMode, unitCost, poNo, note }),
           sku,
-          SKU: sku,
-          qty,
-          unitMode,
+          inputQty: qty,
+          usePurchaseUnit: unitMode === 'purchase',
           unitCost: unitCost ? Number(unitCost) : '',
-          poNo,
+          poRef: poNo,
           note
         });
+        delete state.pendingIds.receive;
         document.getElementById('rec-qty').value = 1;
         document.getElementById('rec-cost').value = '';
         document.getElementById('rec-po').value = '';
@@ -3971,7 +3806,7 @@
           <div class="py-2 flex items-center justify-between gap-2">
             <div class="min-w-0">
               <p class="font-bold text-slate-800 truncate">${escapeHtml(l.Item_Name || l.SKU || '')}</p>
-              <p class="text-[10px] text-slate-500">${escapeHtml(l.Timestamp || '')} · ${escapeHtml(l.Tx_Type || '')} · ${escapeHtml(l.Ref_Doc_No || '')} · ${escapeHtml(l.Actor_Name || '')}</p>
+              <p class="text-[10px] text-slate-500">${escapeHtml(parseThaiDateParts(l.Timestamp).displayDate)} · ${escapeHtml(l.Tx_Type || '')} · ${escapeHtml(l.Ref_Doc_No || '')} · ${escapeHtml(l.Actor_Name || '')}</p>
             </div>
             <div class="text-right shrink-0">
               <p class="font-extrabold ${chg >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${chg >= 0 ? '+' : ''}${chg}</p>
@@ -3997,12 +3832,7 @@
     async function executeVoid(docNo, reason) {
       setLoading('กำลังยกเลิกใบเบิกและคืนสต็อก...', docNo, true);
       try {
-        await apiCallWithFallback(['voidRequisition', 'cancelRequisition', 'voidDoc'], {
-          docNo,
-          Doc_No: docNo,
-          reason,
-          voidReason: reason
-        });
+        await apiCall('void', { docNo, reason });
         document.getElementById('void-reason').value = '';
         await reloadAll(false);
         hideLoading();
@@ -4017,7 +3847,7 @@
     function exportLedgerCsv() {
       const rows = ['Ledger_ID,Timestamp,Tx_Type,Ref_Doc_No,SKU,Item_Name,Qty_Change,Stock_After,Actor_Name,Note'].concat(
         state.ledger.map(l =>
-          [l.Ledger_ID, l.Timestamp, l.Tx_Type, l.Ref_Doc_No, l.SKU, l.Item_Name, l.Qty_Base_Change, l.Stock_After, l.Actor_Name, l.Note]
+          [l.Ledger_ID, parseThaiDateParts(l.Timestamp).displayDate, l.Tx_Type, l.Ref_Doc_No, l.SKU, l.Item_Name, l.Qty_Base_Change, l.Stock_After, l.Actor_Name, l.Reason_Note]
             .map(csvCell).join(',')
         )
       );
@@ -4168,7 +3998,7 @@
       const status = document.getElementById('us-' + targetUserId)?.value;
       setLoading('กำลังบันทึกสิทธิ์ผู้ใช้งาน...', '', true);
       try {
-        await apiCallWithFallback(['updateUser', 'updateUserRole', 'saveUser'], { targetUserId, targetLineUserId: targetUserId, role, status });
+        await apiCall('updateUser', { targetUserId, role, status });
         await reloadAll(false);
         hideLoading();
         renderAdminUsers();
@@ -4188,7 +4018,7 @@
       document.getElementById('cfg-WAREHOUSE_NAME').value = state.config.WAREHOUSE_NAME || 'คลังพัสดุ กองช่าง ทต.ดอนตรอ';
       document.getElementById('cfg-WAREHOUSE_LAT').value = state.config.WAREHOUSE_LAT || '';
       document.getElementById('cfg-WAREHOUSE_LNG').value = state.config.WAREHOUSE_LNG || '';
-      document.getElementById('cfg-DRIVE_SHARING_MODE').value = state.config.DRIVE_SHARING_MODE || 'ANYONE_WITH_LINK';
+      document.getElementById('cfg-DRIVE_SHARING_MODE').value = state.config.DRIVE_SHARING_MODE || '';
       document.getElementById('settings-modal')?.classList.remove('hidden');
     }
 
@@ -4204,11 +4034,12 @@
         WAREHOUSE_NAME: (document.getElementById('cfg-WAREHOUSE_NAME')?.value || '').trim(),
         WAREHOUSE_LAT: (document.getElementById('cfg-WAREHOUSE_LAT')?.value || '').trim(),
         WAREHOUSE_LNG: (document.getElementById('cfg-WAREHOUSE_LNG')?.value || '').trim(),
-        DRIVE_SHARING_MODE: document.getElementById('cfg-DRIVE_SHARING_MODE')?.value || 'ANYONE_WITH_LINK'
+        DRIVE_SHARING_MODE: document.getElementById('cfg-DRIVE_SHARING_MODE')?.value || ''
       };
+      if (!updates.DRIVE_SHARING_MODE) delete updates.DRIVE_SHARING_MODE;
       setLoading('กำลังบันทึกการตั้งค่า...', '', true);
       try {
-        await apiCallWithFallback(['updateConfig', 'saveConfig'], { updates, config: updates });
+        await apiCall('updateConfig', { updates });
         closeModal('settings-modal');
         await reloadAll(false);
         hideLoading();
