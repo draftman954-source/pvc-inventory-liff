@@ -279,7 +279,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[14px] text-sky-200/90">เวอร์ชัน v2.29 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[14px] text-sky-200/90">เวอร์ชัน v2.30 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-[14px] font-bold shadow">โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-900 text-[14px] font-bold shadow">ล็อกอิน LINE ใหม่</button>
@@ -532,6 +532,7 @@
           <button id="pdf-attach-photo-btn" type="button" onclick="openAfterPhotoFromPdf()" class="hidden px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-[14px] font-bold">แนบรูปซ่อมเสร็จ</button>
           <button id="pdf-drive-link" type="button" onclick="openDrivePdfExternal()" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[14px] font-bold">เปิดไฟล์ Drive PDF</button>
           <button type="button" onclick="outputRequisition('pdf')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[14px] font-bold">บันทึก PDF</button>
+          <button id="pdf-line-btn" type="button" onclick="sendPdfToLine(state.currentPdfDocNo)" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[14px] font-bold disabled:opacity-60">ส่งเข้า LINE</button>
           <button type="button" onclick="outputRequisition('print')" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[14px] font-bold">พิมพ์</button>
           <button type="button" onclick="closeModal('pdf-modal')" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-[14px] font-bold">ปิด ✕</button>
         </div>
@@ -740,7 +741,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.29';
+    const APP_VERSION = 'v2.30';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
@@ -787,6 +788,7 @@
       pickerLimit: 40,
       pendingIds: {},
       localSignatures: {},
+      localPhotos: {},
       historyLimit: HISTORY_PAGE_SIZE,
       ledger: [],
       users: [],
@@ -2621,7 +2623,8 @@
             lng: state.gps ? state.gps.lng : '',
             photosAfterBase64: photos,
             signatureBase64: sigData,
-            embedSignature: embedSig
+            embedSignature: embedSig,
+            clientPdf: true // หน้าเว็บจะส่ง PDF ตามแบบฟอร์มจริงตามไป เซิร์ฟเวอร์ไม่ต้องสร้างเอง
           });
         } catch (err) {
           if (err.code === 'AUTH') throw err;
@@ -2650,6 +2653,7 @@
         if (docNo) {
           if (savedUrls.length) saveDrivePhotosCacheEntry(docNo, savedUrls);
           state.localSignatures[docNo] = sigData;
+          state.localPhotos[docNo] = photos;
         }
         delete state.pendingIds.withdraw;
 
@@ -2671,7 +2675,10 @@
         hideLoading();
         if (photoWarning) toast(photoWarning, true);
         else toast(`เบิกของสำเร็จ ${docNo ? '(' + docNo + ')' : ''}${res.docStatus === 'PENDING_APPROVAL' ? ' · รอ Admin อนุมัติ' : ''}`);
-        if (docNo && state.requisitions.some(r => r.Doc_No === docNo)) openPdfModal(docNo);
+        if (docNo && state.requisitions.some(r => r.Doc_No === docNo)) {
+          openPdfModal(docNo);
+          sendPdfToLine(docNo, true);
+        }
       } catch (err) {
         hideLoading();
         toast(err.message || 'บันทึกใบเบิกไม่สำเร็จ', true);
@@ -3233,6 +3240,8 @@
         hideLoading();
         closeModal('after-photo-modal');
         toast(`อัปโหลดรูปซ่อมเสร็จเข้า ${docNo} เรียบร้อยแล้ว`);
+        state.localPhotos[docNo] = [...(state.localPhotos[docNo] || []), state.modalAfterPhoto].slice(-2);
+        sendPdfToLine(docNo, true, false);
         if (state.currentPdfDocNo === docNo && !document.getElementById('pdf-modal')?.classList.contains('hidden')) {
           refreshPdfModal();
         }
@@ -3512,8 +3521,8 @@
       throw new Error('ดึงรูปมาใส่ PDF ไม่ได้');
     }
 
-    // คืนค่า true เมื่อสร้างไฟล์ PDF สำเร็จ
-    async function savePdfFile(sheet, docNo) {
+    // สร้าง PDF จากใบเบิก (โยนข้อผิดพลาดถ้าดึงรูปหรือเครื่องมือไม่ได้)
+    async function buildPdf(sheet, docNo) {
       let box = null;
       // Tailwind ตั้ง img เป็น block ทำให้ html2canvas วัดฐานตัวอักษรผิดและข้อความเลื่อนลงทับเส้นประ
       const metricFix = document.createElement('style');
@@ -3547,6 +3556,7 @@
         });
         const canvas = await window.html2canvas(box, {
           scale: Math.min(3, 2.5 / made.zoom), backgroundColor: '#ffffff', logging: false,
+          ignoreElements: el => el.parentElement === document.body && el !== box, // ไม่ต้องคัดลอกส่วนอื่นของหน้า
           windowWidth: 1024, scrollX: 0, scrollY: 0
         });
         const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
@@ -3554,14 +3564,59 @@
         const w = canvas.width * k;
         pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (210 - w) / 2, A4_CONTENT.marginY, w, canvas.height * k);
         pdf.setProperties({ title: `Requisition ${docNo}` });
-        pdf.save(`ใบเบิก_${docNo}.pdf`);
+        return pdf;
+      } finally {
+        if (box) box.remove();
+        metricFix.remove();
+      }
+    }
+
+    // คืนค่า true เมื่อบันทึกไฟล์ PDF ลงเครื่องสำเร็จ
+    async function savePdfFile(sheet, docNo) {
+      try {
+        (await buildPdf(sheet, docNo)).save(`ใบเบิก_${docNo}.pdf`);
         return true;
       } catch (err) {
         console.warn('savePdfFile', err);
         return false;
+      }
+    }
+
+    // ส่งการ์ดพร้อมปุ่มเปิด PDF เข้าแชต LINE ของผู้กด (LINE ไม่รองรับการแนบไฟล์ PDF โดยตรง)
+    // notify = false: อัปเดตไฟล์ใน Drive อย่างเดียว ไม่ส่งข้อความ
+    async function sendPdfToLine(docNo, isAuto = false, notify = true) {
+      const r = state.requisitions.find(x => x.Doc_No === docNo);
+      if (!r) return;
+      const btn = document.getElementById('pdf-line-btn');
+      if (btn && notify) { btn.disabled = true; btn.textContent = 'กำลังส่งเข้า LINE...'; }
+      try {
+        let pdfBase64 = '';
+        try {
+          const payload = buildOfficialRequisitionPayload(r, true);
+          // ใช้รูปที่เพิ่งถ่ายในเครื่องก่อน เพราะไม่ต้องดึงกลับจาก Drive
+          const local = state.localPhotos[docNo] || [];
+          if (local.length) {
+            const all = getDocPhotos(r);
+            payload.photos = [...all.slice(0, Math.max(0, all.length - local.length)), ...local].slice(-2);
+          }
+          const sheet = document.createElement('div');
+          sheet.innerHTML = renderOfficialSheetHtml(payload);
+          pdfBase64 = (await buildPdf(sheet, docNo)).output('datauristring');
+        } catch (err) {
+          console.warn('sendPdfToLine', err); // เซิร์ฟเวอร์จะใช้ไฟล์เดิมใน Drive แทน
+        }
+        if (!notify && !pdfBase64) return;
+        const res = await apiCall('sendPdf', { docNo, pdfBase64, notify });
+        r.PDF_Url = res.pdfUrl || r.PDF_Url;
+        if (!notify) return;
+        if (res.sent && res.shared) toast('ส่งใบเบิกเข้า LINE แล้ว');
+        else if (res.sent) toast('ส่งเข้า LINE แล้ว แต่ไฟล์ยังเป็นส่วนตัว แอดมินต้องเปลี่ยนสิทธิ์เปิดไฟล์ในหน้าตั้งค่าก่อนจึงจะเปิดได้', true);
+        else toast(`บันทึกใบเบิกแล้ว แต่ส่งเข้า LINE ไม่ได้: ${res.reason || 'ไม่ทราบสาเหตุ'}`, true);
+      } catch (err) {
+        const oldServer = /ไม่พบคำสั่ง/.test(err.message || '');
+        if (notify && !(isAuto && oldServer)) toast(oldServer ? 'ต้องอัปเดต Code.gs ก่อนจึงจะส่งเข้า LINE ได้' : `ส่งเข้า LINE ไม่สำเร็จ: ${err.message}`, true);
       } finally {
-        if (box) box.remove();
-        metricFix.remove();
+        if (btn) { btn.disabled = false; btn.textContent = 'ส่งเข้า LINE'; }
       }
     }
 
