@@ -188,7 +188,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.6 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.8 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-white text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -858,7 +858,7 @@
       [8.1830, 100.0785], [8.1620, 100.0680], [8.1585, 100.0410],
       [8.1735, 100.0265], [8.1960, 100.0245]
     ];
-    const CACHE_KEY = 'pvc_dontro_cache_v26';
+    const CACHE_KEY = 'pvc_dontro_cache_v28';
     const LOGIN_LOOP_KEY = 'pvc_dontro_liff_login_ts';
 
     const state = {
@@ -883,7 +883,8 @@
       localPhotoCache: {},
       adminMap: null,
       adminMapBounds: null,
-      confirmCallback: null
+      confirmCallback: null,
+      lastBootstrapDebug: ''
     };
 
     const sigPads = { withdraw: null, ret: null };
@@ -987,12 +988,34 @@
 
     async function apiCall(action, payload = {}) {
       const uid = state.profile ? String(state.profile.userId || '').trim() : '';
-      const body = Object.assign({
-        action,
+      const displayName = state.profile ? String(state.profile.displayName || '').trim() : '';
+      const pictureUrl = state.profile ? String(state.profile.pictureUrl || '').trim() : '';
+      let idToken = '';
+      let accessToken = '';
+      try {
+        if (typeof liff !== 'undefined' && liff.getIDToken) idToken = liff.getIDToken() || '';
+      } catch (_) {}
+      try {
+        if (typeof liff !== 'undefined' && liff.getAccessToken) accessToken = liff.getAccessToken() || '';
+      } catch (_) {}
+
+      const authFields = {
         userId: uid,
         lineUserId: uid,
-        actorUserId: uid
-      }, payload);
+        Line_User_ID: uid,
+        line_user_id: uid,
+        lineId: uid,
+        uid,
+        actorUserId: uid,
+        displayName,
+        pictureUrl,
+        idToken,
+        accessToken,
+        profile: { userId: uid, displayName, pictureUrl }
+      };
+
+      const mergedPayload = Object.assign({}, authFields, payload);
+      const body = Object.assign({ action, payload: mergedPayload }, mergedPayload);
 
       const res = await fetch(APP_CONFIG.GAS_URL, {
         method: 'POST',
@@ -1226,7 +1249,11 @@
               </div>
             </div>
             <button type="button" onclick="submitRegister()" class="sw-btn-add w-full py-3 rounded-2xl text-white font-bold text-sm">ส่งคำขอลงทะเบียน</button>
-            <button type="button" onclick="reloadAll(true)" class="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold">🔄 ลงทะเบียนไว้แล้ว? กดตรวจสอบสิทธิ์อีกครั้ง</button>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" onclick="reloadAll(true)" class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold">🔄 ตรวจสอบสิทธิ์อีกครั้ง</button>
+              <button type="button" onclick="forceLiffRelogin()" class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold">🔐 รีเฟรชล็อกอิน LINE</button>
+            </div>
+            ${state.lastBootstrapDebug ? `<p class="text-[10px] text-slate-400 font-mono text-center break-all pt-1">v2.8 · ${escapeHtml(state.lastBootstrapDebug)}</p>` : ''}
           </div>`;
       } else if (type === 'pending') {
         gate.innerHTML = `
@@ -1281,7 +1308,7 @@
 
     async function bootApp() {
       try {
-        setLoading('1/3 กำลังเชื่อมต่อ LINE LIFF...', 'เวอร์ชัน v2.6 · กรุณารอสักครู่');
+        setLoading('1/3 กำลังเชื่อมต่อ LINE LIFF...', 'เวอร์ชัน v2.8 · กรุณารอสักครู่');
 
         if (typeof liff === 'undefined') {
           showGate('error', 'ไม่สามารถโหลด LINE LIFF SDK ได้ กรุณาเปิดผ่านแอป LINE หรือเบราว์เซอร์ที่เชื่อมต่ออินเทอร์เน็ต');
@@ -1307,7 +1334,7 @@
 
         sessionStorage.removeItem(LOGIN_LOOP_KEY);
 
-        setLoading('2/3 กำลังอ่านข้อมูลบัญชี LINE...', 'เวอร์ชัน v2.6');
+        setLoading('2/3 กำลังอ่านข้อมูลบัญชี LINE...', 'เวอร์ชัน v2.8');
         let profile = null;
         try {
           profile = await withTimeout(liff.getProfile(), 6000, 'อ่านโปรไฟล์ LINE ช้าเกินกำหนด');
@@ -1323,8 +1350,8 @@
 
         // แสดงข้อมูลแคชทันทีถ้ามี เพื่อให้เปิดแอปเร็ว
         const cached = loadCache(profile.userId);
-        const cachedUser = cached && (cached.user || (cached.data && cached.data.user));
-        if (cached && cachedUser && String(cachedUser.Status || '').toUpperCase() === 'ACTIVE') {
+        const cachedUser = cached ? findCurrentUser(unwrapApiData(cached)) : null;
+        if (cached && cachedUser && isActiveUserStatus(cachedUser)) {
           applyBootstrapData(cached);
           hideLoading();
           reloadAll(false); // อัปเดตเบื้องหลังเงียบๆ
@@ -1366,47 +1393,95 @@
           displayName: state.profile ? state.profile.displayName : '',
           pictureUrl: state.profile ? state.profile.pictureUrl : ''
         });
-        const unwrapped = (raw && raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)) ? raw.data : (raw || {});
-        const foundUser = unwrapped.user || unwrapped.currentUser || unwrapped.me || null;
-        if (state.profile && foundUser && String(foundUser.Status || foundUser.status || '').toUpperCase() === 'ACTIVE') {
+        const unwrapped = unwrapApiData(raw);
+        const foundUser = findCurrentUser(unwrapped);
+        if (state.profile && foundUser && isActiveUserStatus(foundUser)) {
           saveCache(state.profile.userId, unwrapped);
         }
-        applyBootstrapData(unwrapped);
+        applyBootstrapData(raw);
         hideLoading();
       } catch (err) {
         hideLoading();
-        if (!state.user) showGate('error', err.message);
-        else toast('อัปเดตข้อมูลไม่สำเร็จ: ' + err.message, true);
+        console.error('reloadAll error:', err);
+        if (!state.user) {
+          showGate('error', err.message || 'ไม่สามารถเชื่อมต่อฐานข้อมูล Google Sheets ได้');
+        } else {
+          toast('ซิงก์ข้อมูลไม่สำเร็จ: ' + (err.message || 'กรุณาลองใหม่อีกครั้ง'), true);
+        }
       } finally {
         if (refIcon) refIcon.classList.remove('animate-spin');
       }
     }
 
+    function unwrapApiData(raw) {
+      if (!raw || typeof raw !== 'object') return {};
+      if (raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)) return raw.data;
+      if (raw.result && typeof raw.result === 'object' && !Array.isArray(raw.result)) return raw.result;
+      if (raw.payload && typeof raw.payload === 'object' && !Array.isArray(raw.payload)) return raw.payload;
+      return raw;
+    }
+
+    function normalizeConfigObj(cfg) {
+      if (!cfg) return {};
+      if (Array.isArray(cfg)) {
+        const map = {};
+        cfg.forEach(row => {
+          const k = row && (row.Key || row.key);
+          if (k) map[k] = row.Value !== undefined ? row.Value : row.value;
+        });
+        return map;
+      }
+      return typeof cfg === 'object' ? cfg : {};
+    }
+
+    function findCurrentUser(data) {
+      const direct = data.user || data.currentUser || data.me || data.member || data.staff || data.account || data.userInfo || null;
+      if (direct && typeof direct === 'object') return direct;
+      const uid = state.profile ? String(state.profile.userId || '').trim() : '';
+      const users = Array.isArray(data.users) ? data.users : [];
+      if (uid && users.length) {
+        return users.find(u => String(u.Line_User_ID || u.lineUserId || u.userId || '').trim() === uid) || null;
+      }
+      return null;
+    }
+
+    function isActiveUserStatus(u) {
+      if (!u) return false;
+      const st = String(u.Status || u.status || '').trim().toUpperCase();
+      return !st || st === 'ACTIVE' || st === 'APPROVED' || st === 'อนุมัติ';
+    }
+
     function applyBootstrapData(raw) {
-      const data = (raw && raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)) ? raw.data : (raw || {});
-      state.user = data.user || data.currentUser || data.me || null;
-      state.config = data.config || {};
+      const data = unwrapApiData(raw);
+      state.config = normalizeConfigObj(data.config || data.settings);
       state.inventory = Array.isArray(data.inventory) ? data.inventory : [];
       state.requisitions = Array.isArray(data.requisitions) ? data.requisitions : [];
       state.reqItems = Array.isArray(data.reqItems) ? data.reqItems : (Array.isArray(data.requisitionItems) ? data.requisitionItems : []);
       state.ledger = Array.isArray(data.ledger) ? data.ledger : [];
       state.users = Array.isArray(data.users) ? data.users : [];
+      state.user = findCurrentUser(data);
 
       if (state.config.SYSTEM_NAME) {
         document.getElementById('hdr-title').textContent = state.config.SYSTEM_NAME;
       }
 
       if (!state.user) {
+        let hasIdToken = false;
+        try { hasIdToken = !!(typeof liff !== 'undefined' && liff.getIDToken && liff.getIDToken()); } catch (_) {}
+        const keys = raw && typeof raw === 'object' ? Object.keys(raw).join(',') : 'empty';
+        const stInfo = data.status || data.message || (raw && (raw.status || raw.message)) || '';
+        state.lastBootstrapDebug = `idToken:${hasIdToken ? 'yes' : 'no'} | keys:[${keys}]${stInfo ? ' | ' + stInfo : ''}`;
         showGate('register');
         return;
       }
 
-      const userStatus = String(state.user.Status || state.user.status || '').toUpperCase();
-      if (userStatus === 'PENDING') {
+      state.lastBootstrapDebug = '';
+      const userStatus = String(state.user.Status || state.user.status || '').trim().toUpperCase();
+      if (userStatus === 'PENDING' || userStatus === 'รออนุมัติ') {
         showGate('pending');
         return;
       }
-      if (userStatus !== 'ACTIVE') {
+      if (!isActiveUserStatus(state.user)) {
         showGate('inactive');
         return;
       }
@@ -1891,7 +1966,8 @@
           embedSignature: embedSig
         });
 
-        const docNo = res.docNo || (res.requisition && res.requisition.Doc_No) || '';
+        const unwrappedRes = unwrapApiData(res);
+        const docNo = res.docNo || unwrappedRes.docNo || (res.requisition && res.requisition.Doc_No) || (unwrappedRes.requisition && unwrappedRes.requisition.Doc_No) || '';
         if (docNo) {
           if (embedSig) state.localSigCache[docNo] = sigData;
           if (state.afterPhotos.length) {
