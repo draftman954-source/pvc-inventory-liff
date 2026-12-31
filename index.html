@@ -184,6 +184,56 @@
       pointer-events: none;
     }
 
+    /* ใบเบิก: ช่องลงชื่ออยู่ท้ายกระดาษเสมอ พื้นที่ว่างตรงกลางใช้กับรูปแนบ */
+    #pdf-print-sheet, #standalone-print-sheet {
+      display: flex;
+      flex-direction: column;
+      aspect-ratio: 210 / 297;
+    }
+    .a4-flow {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+    }
+    /* ระยะตามแบบฟอร์มจริงของกองช่าง (.with-photo = บีบระยะให้มีที่ใส่รูป) */
+    .a4-flow { font-size: 15px; line-height: 1.5; color: #000; }
+    .a4-flow .f-no { text-align: right; }
+    .a4-flow .f-title { text-align: center; font-size: 21px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; margin-top: 12px; }
+    .a4-flow .f-date { text-align: right; margin-top: 46px; }
+    .a4-flow .f-line { margin-top: 13px; }
+    .a4-flow .f-line b { display: inline-block; width: 46px; }
+    .a4-flow .f-who { display: flex; align-items: flex-end; gap: 4px; margin-top: 13px; padding-left: 14%; padding-right: 2%; }
+    .a4-flow .f-who .official-dots { flex: 1 1 0; text-align: center; font-weight: 700; }
+    .a4-flow .f-body { margin-top: 8px; }
+    .a4-flow .f-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 14px; }
+    .a4-flow .f-table th, .a4-flow .f-table td { border: 1px solid #000; padding: 3px 7px; vertical-align: middle; text-align: center; overflow-wrap: anywhere; }
+    .a4-flow .f-table th { height: 84px; font-weight: 700; padding: 3px 2px; }
+    .a4-flow .f-table td { height: 38px; }
+    .a4-flow .f-table .f-left { text-align: left; }
+    .a4-flow .f-table .f-note { text-align: left; font-size: 13px; line-height: 1.35; }
+    .a4-flow .pdf-sign-block { padding-top: 34px; }
+    .a4-flow .f-sign { text-align: center; }
+    .a4-flow .f-sign p { margin-top: 8px; }
+    .a4-flow .f-sign-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+    .a4-flow .f-sign-mid { width: 54%; margin: 36px auto 0; }
+    .a4-flow.with-photo { font-size: 14px; }
+    .a4-flow.with-photo .f-title { font-size: 20px; margin-top: 4px; }
+    .a4-flow.with-photo .f-date { margin-top: 10px; }
+    .a4-flow.with-photo .f-line { margin-top: 3px; }
+    .a4-flow.with-photo .f-who { margin-top: 5px; }
+    .a4-flow.with-photo .f-body { margin-top: 4px; }
+    .a4-flow.with-photo .f-table { margin-top: 8px; }
+    .a4-flow.with-photo .f-table th { height: 34px; }
+    .a4-flow.with-photo .f-table td { height: 27px; padding-top: 2px; padding-bottom: 2px; }
+    .a4-flow.with-photo .pdf-evidence-block { margin-top: 10px; }
+    .a4-flow.with-photo .pdf-sign-block { padding-top: 16px; }
+    .a4-flow.with-photo .f-sign p { margin-top: 2px; }
+    .a4-flow.with-photo .f-sign-mid { margin-top: 14px; }
+    .a4-flow > .pdf-sign-block { margin-top: auto !important; }
+    .pdf-photo { height: 200px; max-width: 100%; object-fit: contain; }
+    .a4-box .a4-flow { min-height: var(--a4-h, 0); }
+    .a4-box .pdf-photo { height: var(--photo-h, 200px); }
+
     @page {
       size: A4 portrait;
       margin: 12mm 14mm;
@@ -221,8 +271,11 @@
         border-radius: 0 !important;
         background: #ffffff !important;
       }
+      #pdf-print-sheet, #standalone-print-sheet { display: block !important; aspect-ratio: auto !important; }
+      .pdf-photo { height: var(--photo-h, 200px); }
       #pdf-print-sheet > div,
       #standalone-print-sheet > div {
+        min-height: var(--a4-h, 0);
         zoom: var(--print-zoom, 1); /* คำนวณโดย fitSheetToOnePage() ให้พอดี A4 แผ่นเดียว */
       }
       .pdf-evidence-block,
@@ -241,7 +294,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.26 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.28 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-900 text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -893,14 +946,14 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.26';
+    const APP_VERSION = 'v2.28';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
     const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
     const THAI_MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
     const OFFICIAL_SIGNERS = {
-      issuerName: 'นายไพทูล มานพพันธ์',
+      issuerName: 'นายไพฑูล มานพพันธ์',
       issuerTitle: 'ผู้อำนวยการกองช่าง',
       approverName: 'นางสาวษศิรินทร์ สุวรรณไชย',
       approverTitle1: 'นักวิชาการพัสดุชำนาญการ รักษาราชการแทน',
@@ -3454,32 +3507,32 @@
     }
 
     function renderOfficialSheetHtml(p) {
-      const minRows = Math.max(p.includeEvidence ? 5 : 7, p.items.length) // มีรูปแนบ: ลดแถวว่างให้พอดีหน้าเดียว;
+      // ไม่มีรูป: พิมพ์ตามแบบฟอร์มจริง (7 แถว) / มีรูป: ลดแถวว่างเพื่อให้ช่องลงชื่ออยู่ในหน้าเดียว
+      const withPhoto = !!p.includeEvidence && p.photos.length > 0;
+      const minRows = Math.max(withPhoto ? 4 : 7, p.items.length);
       const rowsHtml = [];
       for (let i = 0; i < minRows; i++) {
         const it = p.items[i];
         const noteTxt = i === 0 ? (p.locationText || '') : (it ? (it.note || '') : '');
         rowsHtml.push(`
-          <tr style="height:28px;">
-            <td class="border border-slate-800 px-2 py-1 text-center text-[13px]">${it ? i + 1 : ''}</td>
-            <td class="border border-slate-800 px-2 py-1 text-[13px]">${it ? escapeHtml(it.name) : ''}</td>
-            <td class="border border-slate-800 px-2 py-1 text-center text-[13px]">${it ? escapeHtml(it.qty) : ''}</td>
-            <td class="border border-slate-800 px-2 py-1 text-center text-[13px]">${it ? escapeHtml(it.unit) : ''}</td>
-            <td class="border border-slate-800 px-2 py-1 text-[12px]">${escapeHtml(noteTxt)}</td>
+          <tr>
+            <td>${it ? i + 1 : ''}</td>
+            <td class="f-left">${it ? escapeHtml(it.name) : ''}</td>
+            <td>${it ? escapeHtml(it.qty) : ''}</td>
+            <td>${it ? escapeHtml(it.unit) : ''}</td>
+            <td class="f-note">${escapeHtml(noteTxt)}</td>
           </tr>
         `);
       }
 
       let evidenceHtml = '';
-      if (p.includeEvidence) {
+      if (withPhoto) {
         let photoGridHtml = '';
-        if (p.photos.length === 0) {
-          photoGridHtml = `<div class="border border-dashed border-slate-300 rounded-lg py-4 text-center text-[11px] text-slate-400">(ยังไม่ได้แนบภาพถ่ายหลังซ่อมเสร็จ)</div>`;
-        } else if (p.photos.length === 1) {
+        if (p.photos.length === 1) {
           photoGridHtml = `
             <div class="text-center space-y-1">
               <p class="text-[11px] font-semibold text-slate-600">ภาพถ่ายหลังซ่อมเสร็จ</p>
-              ${renderSmartImg(p.photos[0], 'max-w-full h-52 mx-auto object-contain rounded-lg border border-slate-300', 'ภาพถ่ายหลังซ่อมเสร็จ')}
+              ${renderSmartImg(p.photos[0], 'pdf-photo mx-auto rounded-lg border border-slate-300', 'ภาพถ่ายหลังซ่อมเสร็จ')}
             </div>`;
         } else {
           photoGridHtml = `
@@ -3487,7 +3540,7 @@
               ${p.photos.slice(0, 2).map((u, idx) => `
                 <div class="text-center space-y-1">
                   <p class="text-[11px] font-semibold text-slate-600">ภาพถ่ายหลังซ่อมเสร็จ (${idx + 1})</p>
-                  ${renderSmartImg(u, 'max-w-full h-48 mx-auto object-contain rounded-lg border border-slate-300', `ภาพถ่ายหลังซ่อมเสร็จ ${idx + 1}`)}
+                  ${renderSmartImg(u, 'pdf-photo mx-auto rounded-lg border border-slate-300', `ภาพถ่ายหลังซ่อมเสร็จ ${idx + 1}`)}
                 </div>`).join('')}
             </div>`;
         }
@@ -3511,76 +3564,48 @@
       const reqSigImgHtml = p.reqSig ? renderSmartImg(p.reqSig, '', 'ลายเซ็นผู้เบิก') : '';
 
       return `
-        <div class="text-[14px] leading-relaxed text-slate-900 space-y-3">
-          <div class="text-right text-[13px]">
-            เลขที่ <span class="official-dots min-w-[115px] text-center font-semibold">${escapeHtml(p.docNo)}</span> / <span class="official-dots min-w-[46px] text-center font-semibold">${escapeHtml(p.yearBE)}</span>
-          </div>
-
-          <h2 class="text-center text-[20px] font-bold underline underline-offset-4">ใบเบิกวัสดุ (กองช่าง)</h2>
-
-          <div class="text-right text-[13px] pt-1">
-            วันที่ <span class="official-dots min-w-[34px] text-center">${escapeHtml(p.day)}</span>
-            เดือน <span class="official-dots min-w-[85px] text-center">${escapeHtml(p.monthFull)}</span>
-            พ.ศ. <span class="official-dots min-w-[52px] text-center">${escapeHtml(p.yearBE)}</span>
-          </div>
-
-          <div class="space-y-0.5 text-[13px]">
-            <p><b class="inline-block w-14">เรื่อง</b> ขออนุมัติเบิกวัสดุ</p>
-            <p><b class="inline-block w-14">เรียน</b> ผู้อำนวยการกองช่าง</p>
-          </div>
-
-          <p class="text-[13px] indent-10 leading-7">
-            ตามที่ <span class="official-dots min-w-[150px] text-center font-semibold">${escapeHtml(p.requesterName)}</span>
-            ตำแหน่ง <span class="official-dots min-w-[140px] text-center">${escapeHtml(p.requesterPosition)}</span>
-            มีความประสงค์ขอเบิกวัสดุของใช้เทศบาลตำบลดอนตรอเพื่อใช้ในราชการ ดังต่อไปนี้ .-
+        <div class="a4-flow${withPhoto ? ' with-photo' : ''}">
+          <p class="f-no">เลขที่ <span class="official-dots">${escapeHtml(p.docNo)}</span> / <span class="official-dots">${escapeHtml(p.yearBE)}</span></p>
+          <h2 class="f-title">ใบเบิกวัสดุ (กองช่าง)</h2>
+          <p class="f-date">
+            วันที่ <span class="official-dots min-w-[46px] text-center">${escapeHtml(p.day)}</span>
+            เดือน <span class="official-dots min-w-[96px] text-center">${escapeHtml(p.monthFull)}</span>
+            พ.ศ. <span class="official-dots min-w-[56px] text-center">${escapeHtml(p.yearBE)}</span>
           </p>
+          <p class="f-line"><b>เรื่อง</b> ขออนุมัติเบิกวัสดุ</p>
+          <p class="f-line"><b>เรียน</b> ผู้อำนวยการกองช่าง</p>
+          <div class="f-who">
+            <span>ตามที่</span><span class="official-dots">${escapeHtml(p.requesterName)}</span>
+            <span>ตำแหน่ง</span><span class="official-dots">${escapeHtml(p.requesterPosition)}</span>
+          </div>
+          <p class="f-body">มีความประสงค์ขอเบิกวัสดุของใช้เทศบาลตำบลดอนตรอเพื่อใช้ในราชการ &nbsp;ดังต่อไปนี้ .-</p>
 
-          <table class="w-full border-collapse border border-slate-800">
-            <thead>
-              <tr class="bg-slate-50 text-[13px]">
-                <th class="border border-slate-800 px-1.5 py-1.5 w-16 whitespace-nowrap font-bold">ลำดับที่</th>
-                <th class="border border-slate-800 px-2 py-1.5 text-center font-bold">รายการ</th>
-                <th class="border border-slate-800 px-1.5 py-1.5 w-16 font-bold">จำนวน</th>
-                <th class="border border-slate-800 px-1.5 py-1.5 w-14 font-bold">หน่วย</th>
-                <th class="border border-slate-800 px-2 py-1.5 w-36 font-bold">หมายเหตุ</th>
-              </tr>
-            </thead>
+          <table class="f-table">
+            <colgroup><col style="width:11%" /><col style="width:42%" /><col style="width:9%" /><col style="width:9%" /><col style="width:29%" /></colgroup>
+            <thead><tr><th>ลำดับที่</th><th>รายการ</th><th>จำนวน</th><th>หน่วย</th><th>หมายเหตุ</th></tr></thead>
             <tbody>${rowsHtml.join('')}</tbody>
           </table>
 
           ${evidenceHtml}
 
-          <div class="pdf-sign-block pt-5 space-y-5 text-[13px]">
-            <div class="grid grid-cols-2 gap-6 text-center">
-              <div class="space-y-0.5">
-                <div class="sig-line-row">
-                  <span class="shrink-0">(ลงชื่อ)</span>
-                  <div class="sig-dotted-slot">${reqSigImgHtml}</div>
-                  <span class="shrink-0">ผู้เบิก</span>
-                </div>
-                <p class="pt-0.5">(${escapeHtml(p.requesterName)})</p>
-                <p class="text-slate-700">${escapeHtml(p.requesterPosition)}</p>
+          <div class="pdf-sign-block">
+            <div class="f-sign-pair">
+              <div class="f-sign">
+                <div class="sig-line-row"><span class="shrink-0">(ลงชื่อ)</span><div class="sig-dotted-slot">${reqSigImgHtml}</div><span class="shrink-0">ผู้เบิก</span></div>
+                <p>(${escapeHtml(p.requesterName)})</p>
+                <p>${escapeHtml(p.requesterPosition)}</p>
               </div>
-              <div class="space-y-0.5">
-                <div class="sig-line-row">
-                  <span class="shrink-0">(ลงชื่อ)</span>
-                  <div class="sig-dotted-slot"></div>
-                  <span class="shrink-0">ผู้จ่าย</span>
-                </div>
-                <p class="pt-0.5">(${escapeHtml(OFFICIAL_SIGNERS.issuerName)})</p>
-                <p class="text-slate-700">${escapeHtml(OFFICIAL_SIGNERS.issuerTitle)}</p>
+              <div class="f-sign">
+                <div class="sig-line-row"><span class="shrink-0">(ลงชื่อ)</span><div class="sig-dotted-slot"></div><span class="shrink-0">ผู้จ่าย</span></div>
+                <p>(${escapeHtml(OFFICIAL_SIGNERS.issuerName)})</p>
+                <p>${escapeHtml(OFFICIAL_SIGNERS.issuerTitle)}</p>
               </div>
             </div>
-
-            <div class="max-w-xs mx-auto text-center space-y-0.5">
-              <div class="sig-line-row">
-                <span class="shrink-0">(ลงชื่อ)</span>
-                <div class="sig-dotted-slot"></div>
-                <span class="shrink-0">สั่งจ่ายผู้จ่าย</span>
-              </div>
-              <p class="pt-0.5">(${escapeHtml(OFFICIAL_SIGNERS.approverName)})</p>
-              <p class="text-slate-700">${escapeHtml(OFFICIAL_SIGNERS.approverTitle1)}</p>
-              <p class="text-slate-700">${escapeHtml(OFFICIAL_SIGNERS.approverTitle2)}</p>
+            <div class="f-sign f-sign-mid">
+              <div class="sig-line-row"><span class="shrink-0">(ลงชื่อ)</span><div class="sig-dotted-slot"></div><span class="shrink-0">สั่งจ่ายผู้จ่าย</span></div>
+              <p>(${escapeHtml(OFFICIAL_SIGNERS.approverName)})</p>
+              <p>${escapeHtml(OFFICIAL_SIGNERS.approverTitle1)}</p>
+              <p>${escapeHtml(OFFICIAL_SIGNERS.approverTitle2)}</p>
             </div>
           </div>
         </div>`;
@@ -3621,7 +3646,7 @@
     // หาอัตราย่อที่ทำให้ใบเบิกอยู่ใน A4 แนวตั้งแผ่นเดียว (1 = ไม่ต้องย่อ)
     function makeA4Clone(sheet) {
       const box = document.createElement('div');
-      box.className = 'font-sarabun text-slate-900';
+      box.className = 'a4-box font-sarabun text-slate-900';
       box.style.cssText = 'position:absolute;left:0;top:0;z-index:-1;background:#fff;padding:4px 6px;box-sizing:border-box;';
       box.innerHTML = sheet.innerHTML;
       document.body.appendChild(box);
@@ -3631,12 +3656,27 @@
         box.style.width = `${A4_CONTENT.widthMm * MM_TO_PX / zoom}px`;
         if (box.offsetHeight * zoom <= maxH) break;
       }
-      return { box, zoom };
+      // มีที่เหลือ: ขยายรูปแนบให้ใหญ่ที่สุดเท่าที่ช่องลงชื่อยังอยู่ในหน้าเดียว
+      let photoH = 0;
+      if (zoom === 1) {
+        const maxPhotoH = box.querySelectorAll('.pdf-photo').length > 1 ? 260 : 340;
+        for (let h = maxPhotoH; h >= 60; h -= 10) {
+          box.style.setProperty('--photo-h', `${h}px`);
+          if (box.offsetHeight <= maxH) { photoH = h; break; }
+        }
+        if (!photoH) box.style.removeProperty('--photo-h');
+      }
+      const flowH = Math.floor((maxH - 8) / zoom);
+      box.style.setProperty('--a4-h', `${flowH}px`);
+      return { box, zoom, photoH, flowH };
     }
 
     function fitSheetToOnePage(sheet) {
-      const { box, zoom } = makeA4Clone(sheet);
+      const { box, zoom, photoH, flowH } = makeA4Clone(sheet);
       box.remove();
+      sheet.style.setProperty('--a4-h', `${flowH}px`);
+      if (photoH) sheet.style.setProperty('--photo-h', `${photoH}px`);
+      else sheet.style.removeProperty('--photo-h');
       sheet.style.setProperty('--print-zoom', zoom.toFixed(2));
     }
 
@@ -3720,6 +3760,8 @@
         box.querySelectorAll('table').forEach(tb => {
           tb.style.borderCollapse = 'separate';
           tb.style.borderSpacing = '0';
+          tb.style.borderStyle = 'solid';
+          tb.style.borderColor = '#000';
           tb.style.borderWidth = '1px 0 0 1px';
           tb.querySelectorAll('th, td').forEach(c => { c.style.borderWidth = '0 1px 1px 0'; });
         });
