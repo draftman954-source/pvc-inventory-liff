@@ -200,12 +200,19 @@
             <span>🔒 แอดมิน</span>
             <span id="admin-pending-dot" class="hidden w-2 h-2 rounded-full bg-rose-600"></span>
           </button>
+          <!-- แสดงเมื่อ Admin สลับมาดูในมุมมองผู้ใช้งานชั่วคราว -->
+          <button id="btn-exit-user-view" type="button" onclick="toggleViewAsUser(false)" class="hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/20 hover:bg-white/30 active:scale-95 border border-white/40 text-white text-xs font-bold shadow-sm transition">
+            <span>🛡️ กลับโหมดแอดมิน</span>
+          </button>
           <button type="button" onclick="reloadAll(true)" title="รีเฟรชข้อมูลล่าสุด" class="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 active:scale-95 border border-white/30 flex items-center justify-center transition">
-            <svg id="refresh-icon" class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-          </button>
-          <button id="btn-open-settings" type="button" onclick="openSettingsModal()" title="ตั้งค่าระบบ" class="hidden w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 active:scale-95 border border-white/30 flex items-center justify-center transition">
-            <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          </button>
+      <div class="sw-header text-white px-4 py-3.5 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h2 class="font-extrabold text-sm sm:text-base truncate">🛡️ แผงผู้ดูแลระบบ — กองช่าง ทต.ดอนตรอ</h2>
+          <p class="text-[11px] text-sky-100 truncate">รับของเข้า · Ledger/Void · แผนที่ดอนตรอ · จัดการผู้ใช้งาน</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="toggleViewAsUser(true)" class="px-2.5 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 border border-white/30 text-white text-[11px] font-bold transition">👤 มุมมองผู้ใช้งาน</button>
+          <button type="button" onclick="closeModal('admin-modal')" class="px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold">ปิด ✕</button>
         </div>
       </div>
 
@@ -837,6 +844,7 @@
       afterPhotos: [],      // รูปหลังซ่อมเสร็จสูงสุด 2 รูป (Base64)
       gps: null,
       activeTab: 'withdraw',
+      viewAsUser: false,    // โหมดสลับมุมมองชั่วคราวสำหรับ Admin ดูหน้าจอแบบผู้ใช้งาน
       modalPhotoDocNo: '',
       modalPhotoBase64: '',
       localSigCache: {},    // เก็บลายเซ็นชั่วคราวใน session สำหรับพิมพ์ใบเบิก A4 ทันที
@@ -1176,20 +1184,14 @@
       state.ledger = res.ledger || [];
       state.users = res.users || [];
 
-      const isAdmin = state.user.Role === 'Admin';
-      const roleLabel = isAdmin ? 'แอดมิน' : 'ผู้ใช้งาน';
       document.getElementById('screen-gate').classList.add('hidden');
       document.getElementById('kpi-bar').classList.remove('hidden');
       document.getElementById('bottom-nav').classList.remove('hidden');
-      document.getElementById('btn-open-admin').classList.toggle('hidden', !isAdmin);
-      document.getElementById('btn-open-settings').classList.toggle('hidden', !isAdmin);
 
       const pendingUsers = state.users.filter(u => u.Status === 'PENDING').length;
       document.getElementById('admin-pending-dot').classList.toggle('hidden', pendingUsers === 0);
 
-      if (!isCache) {
-        document.getElementById('hdr-user').textContent = `กองช่าง ทต.ดอนตรอ · ${state.user.Full_Name} (${roleLabel})`;
-      }
+      syncRoleHeaderUI(isCache);
 
       initCategoryDropdowns();
       populateYearDropdown();
@@ -1254,6 +1256,34 @@
     // =========================================================================
     // 4. NAVIGATION & HEADER KPIs
     // =========================================================================
+    function syncRoleHeaderUI(isCache = false) {
+      if (!state.user) return;
+      const isRealAdmin = state.user.Role === 'Admin';
+      const showAdminControls = isRealAdmin && !state.viewAsUser;
+
+      document.getElementById('btn-open-admin').classList.toggle('hidden', !showAdminControls);
+      document.getElementById('btn-open-settings').classList.toggle('hidden', !showAdminControls);
+      document.getElementById('btn-exit-user-view').classList.toggle('hidden', !(isRealAdmin && state.viewAsUser));
+
+      if (!isCache) {
+        const roleLabel = isRealAdmin ? (state.viewAsUser ? 'มุมมองผู้ใช้งาน' : 'แอดมิน') : 'ผู้ใช้งาน';
+        document.getElementById('hdr-user').textContent = `กองช่าง ทต.ดอนตรอ · ${state.user.Full_Name} (${roleLabel})`;
+      }
+    }
+
+    function toggleViewAsUser(enable) {
+      if (!state.user || state.user.Role !== 'Admin') return;
+      state.viewAsUser = !!enable;
+      if (state.viewAsUser) {
+        closeModal('admin-modal');
+        closeModal('settings-modal');
+      }
+      syncRoleHeaderUI(false);
+      toast(state.viewAsUser
+        ? 'สลับเป็นมุมมองผู้ใช้งานแล้ว (กด "🛡️ กลับโหมดแอดมิน" ด้านบนเพื่อกลับได้ตลอดเวลา)'
+        : 'กลับมาที่โหมดแอดมินเรียบร้อยแล้ว');
+    }
+
     function switchTab(tabId) {
       state.activeTab = tabId;
       document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
@@ -2453,11 +2483,12 @@
     function renderAdminUsers() {
       document.getElementById('ap-users').innerHTML = state.users.map(u => {
         const isAdm = u.Role === 'Admin';
+        const isSelf = u.Line_User_ID === state.userId;
         return `
           <div class="sw-card p-3.5 ${u.Status === 'PENDING' ? 'border-l-4 border-l-amber-500' : ''} space-y-2 text-xs">
             <div class="flex items-center justify-between">
               <div>
-                <p class="font-bold text-sm text-slate-800">${escapeHtml(u.Full_Name)}</p>
+                <p class="font-bold text-sm text-slate-800">${escapeHtml(u.Full_Name)} ${isSelf ? '<span class="ml-1 px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700 text-[10px]">คุณ</span>' : ''}</p>
                 <p class="text-slate-500">${escapeHtml(u.Position || '-')} · ${escapeHtml(u.Phone || '-')}</p>
               </div>
               <span class="px-2.5 py-0.5 rounded-full font-bold ${u.Status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : u.Status === 'PENDING' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'}">${escapeHtml(u.Status)}</span>
@@ -2481,6 +2512,9 @@
     async function saveUserRole(targetUserId) {
       const role = document.getElementById('ur-' + targetUserId).value;
       const status = document.getElementById('us-' + targetUserId).value;
+      if (targetUserId === state.userId && (role !== 'Admin' || status !== 'ACTIVE')) {
+        return toast('ป้องกันการล็อกตัวเอง: กดปุ่ม "👤 มุมมองผู้ใช้งาน" ด้านบนแทนการลดสิทธิ์บัญชีตัวเอง', true);
+      }
       setLoading('กำลังอัปเดตสิทธิ์ผู้ใช้งาน...');
       try {
         const res = await apiCall({ action: 'updateUser', userId: state.userId, targetUserId, role, status });
