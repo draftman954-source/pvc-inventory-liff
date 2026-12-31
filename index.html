@@ -207,7 +207,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.11 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.13 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-white text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -402,15 +402,15 @@
             </div>
 
             <div class="grid grid-cols-2 gap-2">
-              <label class="sw-btn-camera flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-white text-xs font-bold text-center cursor-pointer active:scale-95 transition">
+              <label for="w-photo-cam" class="sw-btn-camera flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-white text-xs font-bold text-center cursor-pointer active:scale-95 transition select-none">
                 <span>📷 ถ่ายรูปซ่อมเสร็จ</span>
-                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleAfterPhotosUpload(event)" />
               </label>
-              <label class="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-bold text-center cursor-pointer active:scale-95 transition">
+              <label for="w-photo-gal" class="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 text-xs font-bold text-center cursor-pointer active:scale-95 transition select-none">
                 <span>🖼️ เลือกจากอัลบั้ม</span>
-                <input type="file" accept="image/*" multiple class="hidden" onchange="handleAfterPhotosUpload(event)" />
               </label>
             </div>
+            <input id="w-photo-cam" type="file" accept="image/*" capture="environment" class="sr-only" onchange="handleAfterPhotosUpload(event)" />
+            <input id="w-photo-gal" type="file" accept="image/*" multiple class="sr-only" onchange="handleAfterPhotosUpload(event)" />
 
             <div id="w-photo-slots" class="grid grid-cols-2 gap-2"></div>
           </div>
@@ -654,6 +654,7 @@
           </label>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <button id="pdf-attach-photo-btn" type="button" onclick="openAfterPhotoFromPdf()" class="hidden px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold">📷 แนบรูปซ่อมเสร็จ</button>
           <button id="pdf-drive-link" type="button" onclick="openDrivePdfExternal()" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">📁 เปิดไฟล์ Drive PDF</button>
           <button type="button" onclick="triggerPrintPdf()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">🖨️ สั่งพิมพ์ / บันทึก PDF</button>
           <button type="button" onclick="closeModal('pdf-modal')" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">ปิด ✕</button>
@@ -771,15 +772,17 @@
         <button type="button" onclick="closeModal('after-photo-modal')" class="text-xs px-2 py-1 rounded-lg bg-slate-100 font-bold">✕</button>
       </div>
       <div class="grid grid-cols-2 gap-2">
-        <label class="sw-btn-camera flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl text-white text-xs font-bold cursor-pointer">
+        <label for="ap-input-cam" class="sw-btn-camera flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl text-white text-xs font-bold cursor-pointer active:scale-95 transition select-none">
           <span>📷 ถ่ายรูปซ่อมเสร็จ</span>
-          <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleModalAfterPhoto(event)" />
         </label>
-        <label class="flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer">
+        <label for="ap-input-gal" class="flex items-center justify-center gap-1 py-2.5 px-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer active:scale-95 transition select-none">
           <span>🖼️ เลือกจากอัลบั้ม</span>
-          <input type="file" accept="image/*" class="hidden" onchange="handleModalAfterPhoto(event)" />
         </label>
       </div>
+      <input id="ap-input-cam" type="file" accept="image/*" capture="environment" class="sr-only" onchange="handleModalAfterPhoto(event)" />
+      <input id="ap-input-gal" type="file" accept="image/*" class="sr-only" onchange="handleModalAfterPhoto(event)" />
+      <p class="text-[10px] text-slate-400 text-center">หากปุ่มถ่ายรูปไม่เปิดกล้องใน LINE ให้กด "เลือกจากอัลบั้ม" (เลือกถ่ายหรือเลือกรูปได้)</p>
+      <div id="ap-error-box" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-700 font-semibold break-words"></div>
       <div id="ap-preview-wrap" class="hidden space-y-1.5">
         <img id="ap-preview-img" class="w-full max-h-56 object-cover rounded-xl border border-slate-200" alt="พรีวิวรูปซ่อมเสร็จ" />
         <div class="flex justify-between text-[11px]">
@@ -787,7 +790,7 @@
           <button type="button" onclick="clearModalAfterPhoto()" class="text-rose-600 font-bold underline">ลบรูป</button>
         </div>
       </div>
-      <button type="button" onclick="submitModalAfterPhoto()" class="sw-btn-confirm w-full py-2.5 rounded-xl text-white font-bold text-sm">✓ อัปโหลดรูปซ่อมเสร็จ</button>
+      <button id="ap-submit-btn" type="button" onclick="submitModalAfterPhoto()" class="sw-btn-confirm w-full py-2.5 rounded-xl text-white font-bold text-sm disabled:opacity-50">✓ อัปโหลดรูปซ่อมเสร็จ</button>
     </div>
   </div>
 
@@ -912,7 +915,7 @@
     let loadingTimeoutId = null;
 
     // =========================================================================
-    // 2. CORE UTILITIES (DECLARED FIRST TO PREVENT REFERENCE ERRORS)
+    // 2. CORE UTILITIES
     // =========================================================================
     function setLoading(text, subText) {
       const el = document.getElementById('loading');
@@ -1144,7 +1147,6 @@
       throw lastErr || new Error('ไม่สามารถเรียกคำสั่งเซิร์ฟเวอร์ได้');
     }
 
-    // Global Safety Nets
     window.addEventListener('error', (ev) => {
       console.error('Global Error:', ev.error || ev.message);
       hideLoading();
@@ -1155,7 +1157,7 @@
     });
 
     // =========================================================================
-    // 3. SIGNATURE PAD CONTROLLER (POINTER EVENTS + DPR + RESIZE PERSISTENCE)
+    // 3. SIGNATURE PAD CONTROLLER
     // =========================================================================
     class SignaturePadController {
       constructor(canvasId, boxId, badgeId) {
@@ -1271,7 +1273,7 @@
     }
 
     // =========================================================================
-    // 4. LIFF AUTHENTICATION & SMART BOOTSTRAP (ANTI-LOOP PROTECTED)
+    // 4. LIFF AUTHENTICATION & SMART BOOTSTRAP
     // =========================================================================
     function getCleanRedirectUri() {
       try {
@@ -1362,7 +1364,7 @@
               <button type="button" onclick="reloadAll(true)" class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold">🔄 ตรวจสอบสิทธิ์อีกครั้ง</button>
               <button type="button" onclick="forceLiffRelogin()" class="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold">🔐 รีเฟรชล็อกอิน LINE</button>
             </div>
-            ${state.lastBootstrapDebug ? `<p class="text-[10px] text-slate-400 font-mono text-center break-all pt-1">v2.9 · ${escapeHtml(state.lastBootstrapDebug)}</p>` : ''}
+            ${state.lastBootstrapDebug ? `<p class="text-[10px] text-slate-400 font-mono text-center break-all pt-1">v2.13 · ${escapeHtml(state.lastBootstrapDebug)}</p>` : ''}
           </div>`;
       } else if (type === 'pending') {
         gate.innerHTML = `
@@ -1389,7 +1391,7 @@
               <button type="button" onclick="reloadAll(true)" class="py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">🔄 ลองเชื่อมต่อใหม่</button>
               <button type="button" onclick="forceLiffRelogin()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">🔐 ล็อกอิน LINE ใหม่</button>
             </div>
-            <p class="text-[10px] text-slate-400 font-mono">v2.9 · ID: ${escapeHtml(state.profile?.userId || '-')}</p>
+            <p class="text-[10px] text-slate-400 font-mono">v2.13 · ID: ${escapeHtml(state.profile?.userId || '-')}</p>
           </div>`;
       }
     }
@@ -1423,7 +1425,7 @@
           if (renderStandalonePrintPage()) return;
         }
 
-        setLoading('1/3 กำลังเชื่อมต่อ LINE LIFF...', 'เวอร์ชัน v2.11 · กรุณารอสักครู่');
+        setLoading('1/3 กำลังเชื่อมต่อ LINE LIFF...', 'เวอร์ชัน v2.13 · กรุณารอสักครู่');
 
         if (typeof liff === 'undefined') {
           showGate('error', 'ไม่สามารถโหลด LINE LIFF SDK ได้ กรุณาเปิดผ่านแอป LINE หรือเบราว์เซอร์ที่เชื่อมต่ออินเทอร์เน็ต');
@@ -1449,7 +1451,7 @@
 
         sessionStorage.removeItem(LOGIN_LOOP_KEY);
 
-        setLoading('2/3 กำลังอ่านข้อมูลบัญชี LINE...', 'เวอร์ชัน v2.9');
+        setLoading('2/3 กำลังอ่านข้อมูลบัญชี LINE...', 'เวอร์ชัน v2.13');
         let profile = null;
         try {
           profile = await withTimeout(liff.getProfile(), 6000, 'อ่านโปรไฟล์ LINE ช้าเกินกำหนด');
@@ -1546,7 +1548,7 @@
     async function reloadAll(showSpinner) {
       const refIcon = document.getElementById('refresh-icon');
       if (refIcon) refIcon.classList.add('animate-spin');
-      if (showSpinner) setLoading('กำลังซิงก์ข้อมูลล่าสุด...', 'เชื่อมต่อ Google Sheets (v2.9)');
+      if (showSpinner) setLoading('กำลังซิงก์ข้อมูลล่าสุด...', 'เชื่อมต่อ Google Sheets (v2.13)');
       try {
         const raw = await fetchBootstrapSmart();
         const unwrapped = unwrapApiData(raw);
@@ -1971,7 +1973,6 @@
       }
     }
 
-    // ---- Photo Compression + Watermark ----
     function compressAndWatermarkFile(file, labelText) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -2646,13 +2647,14 @@
 
     function buildOfficialRequisitionHtml(p) {
       const items = Array.isArray(p.items) ? p.items : [];
-      const minRows = Math.max(7, items.length);
+      const minRows = Math.max(p.ev ? 5 : 7, items.length);
+      const rowHeightCls = p.ev ? 'h-7' : 'h-8';
       let tableRowsHtml = '';
       for (let i = 0; i < minRows; i++) {
         const it = items[i];
         if (it) {
           tableRowsHtml += `
-            <tr class="h-8">
+            <tr class="${rowHeightCls}">
               <td class="border border-slate-900 px-1.5 py-1 text-center">${i + 1}</td>
               <td class="border border-slate-900 px-2 py-1 text-left">${escapeHtml(it.name)}</td>
               <td class="border border-slate-900 px-1.5 py-1 text-center font-semibold">${Number(it.qty || 0)}</td>
@@ -2661,7 +2663,7 @@
             </tr>`;
         } else {
           tableRowsHtml += `
-            <tr class="h-8">
+            <tr class="${rowHeightCls}">
               <td class="border border-slate-900 px-1.5 py-1">&nbsp;</td>
               <td class="border border-slate-900 px-2 py-1">&nbsp;</td>
               <td class="border border-slate-900 px-1.5 py-1">&nbsp;</td>
@@ -2680,25 +2682,25 @@
             <div class="grid grid-cols-2 gap-3 pt-1">
               <div class="border border-slate-300 rounded p-1.5 text-center space-y-1">
                 <p class="text-[11px] font-semibold text-slate-600">ภาพหลังซ่อมเสร็จ (รูปที่ 1)</p>
-                <img src="${escapeHtml(photos[0])}" class="w-full h-36 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 1" />
+                <img src="${escapeHtml(photos[0])}" class="w-full h-32 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 1" />
               </div>
               <div class="border border-slate-300 rounded p-1.5 text-center space-y-1">
                 <p class="text-[11px] font-semibold text-slate-600">ภาพหลังซ่อมเสร็จ (รูปที่ 2)</p>
-                <img src="${escapeHtml(photos[1])}" class="w-full h-36 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 2" />
+                <img src="${escapeHtml(photos[1])}" class="w-full h-32 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 2" />
               </div>
             </div>`;
         } else if (photos.length === 1) {
           photoHtml = `
             <div class="border border-slate-300 rounded p-1.5 text-center space-y-1 max-w-sm mx-auto pt-1">
               <p class="text-[11px] font-semibold text-slate-600">ภาพถ่ายหลังซ่อมเสร็จ</p>
-              <img src="${escapeHtml(photos[0])}" class="w-full h-40 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ" />
+              <img src="${escapeHtml(photos[0])}" class="w-full h-36 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ" />
             </div>`;
         } else {
-          photoHtml = `<div class="border border-dashed border-slate-300 rounded p-2.5 text-center text-[11px] text-slate-400">(ยังไม่ได้แนบภาพถ่ายหลังซ่อมเสร็จ)</div>`;
+          photoHtml = `<div class="border border-dashed border-slate-300 rounded p-2 text-center text-[11px] text-slate-400">(ยังไม่ได้แนบภาพถ่ายหลังซ่อมเสร็จ)</div>`;
         }
 
         evidenceSectionHtml = `
-          <div class="pdf-evidence-block mt-5 pt-3 border-t border-dashed border-slate-400 space-y-2 text-xs">
+          <div class="pdf-evidence-block mt-3 pt-2.5 border-t border-dashed border-slate-400 space-y-1.5 text-xs">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="font-bold text-slate-800">หลักฐานประกอบการซ่อมบำรุง (เพื่อการติดตามจุดซ่อมซ้ำ)</p>
               <span class="text-[11px] text-slate-600">มูลค่าวัสดุรวม ${Number(p.tot || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท</span>
@@ -2745,12 +2747,12 @@
 
         <table class="w-full border-collapse border border-slate-900 text-xs sm:text-sm">
           <thead>
-            <tr class="h-10 font-bold">
-              <th class="border border-slate-900 px-1.5 py-1.5 w-14 text-center">ลำดับที่</th>
-              <th class="border border-slate-900 px-2 py-1.5 text-center">รายการ</th>
-              <th class="border border-slate-900 px-1.5 py-1.5 w-14 text-center">จำนวน</th>
-              <th class="border border-slate-900 px-1.5 py-1.5 w-14 text-center">หน่วย</th>
-              <th class="border border-slate-900 px-2 py-1.5 w-32 sm:w-44 text-center">หมายเหตุ</th>
+            <tr class="h-9 font-bold">
+              <th class="border border-slate-900 px-1.5 py-1 w-14 text-center">ลำดับที่</th>
+              <th class="border border-slate-900 px-2 py-1 text-center">รายการ</th>
+              <th class="border border-slate-900 px-1.5 py-1 w-14 text-center">จำนวน</th>
+              <th class="border border-slate-900 px-1.5 py-1 w-14 text-center">หน่วย</th>
+              <th class="border border-slate-900 px-2 py-1 w-32 sm:w-44 text-center">หมายเหตุ</th>
             </tr>
           </thead>
           <tbody>
@@ -2758,7 +2760,9 @@
           </tbody>
         </table>
 
-        <div class="pt-6 space-y-6 text-xs sm:text-sm">
+        ${evidenceSectionHtml}
+
+        <div class="pt-4 space-y-5 text-xs sm:text-sm">
           <div class="grid grid-cols-2 gap-4 sm:gap-8 text-center items-end">
             <div class="space-y-1">
               <div class="h-11 flex items-end justify-center">
@@ -2784,7 +2788,7 @@
             </div>
           </div>
 
-          <div class="text-center space-y-1 pt-2 max-w-xs mx-auto">
+          <div class="text-center space-y-1 pt-1 max-w-xs mx-auto">
             <div class="flex items-end justify-center gap-1 whitespace-nowrap">
               <span>(ลงชื่อ)</span>
               <span class="flex-1 min-w-[60px] max-w-[175px] border-b border-dotted border-slate-700 mb-1"></span>
@@ -2795,8 +2799,6 @@
             <p>${escapeHtml(p.appTitle2)}</p>
           </div>
         </div>
-
-        ${evidenceSectionHtml}
       `;
     }
 
@@ -2805,6 +2807,11 @@
       if (!r) return toast('ไม่พบข้อมูลใบเบิก ' + docNo, true);
       state.currentPdfDocNo = docNo;
       state.currentPdfDriveUrl = r.PDF_Url || '';
+
+      const attachBtn = document.getElementById('pdf-attach-photo-btn');
+      if (attachBtn) {
+        attachBtn.classList.toggle('hidden', isReqCancelled(r));
+      }
 
       const driveBtn = document.getElementById('pdf-drive-link');
       if (state.currentPdfDriveUrl) {
@@ -2819,6 +2826,13 @@
       document.getElementById('pdf-modal').classList.remove('hidden');
     }
 
+    function openAfterPhotoFromPdf() {
+      if (!state.currentPdfDocNo) return;
+      const docNo = state.currentPdfDocNo;
+      closeModal('pdf-modal');
+      openAfterPhotoModal(docNo);
+    }
+
     function openDrivePdfExternal() {
       if (!state.currentPdfDriveUrl) return toast('ยังไม่มีไฟล์ PDF บน Google Drive สำหรับใบเบิกนี้', true);
       openExternalUrl(state.currentPdfDriveUrl);
@@ -2827,21 +2841,17 @@
     async function triggerPrintPdf() {
       if (!state.currentPdfDocNo) return;
 
-      // หากเปิดบน Chrome / Safari / คอมพิวเตอร์ สั่งพิมพ์ได้ทันที
       if (!isLineWebView()) {
         window.print();
         return;
       }
 
-      // หากเปิดอยู่ในแอป LINE (LIFF WebView) ซึ่งบล็อก window.print() ให้เปิดหน้า A4 ออกไปที่ Chrome/Safari อัตโนมัติ
       const includeEvidence = document.getElementById('pdf-include-evidence')?.checked !== false;
       const payload = buildOfficialRequisitionPayload(state.currentPdfDocNo, includeEvidence);
       if (!payload) return;
 
-      // แนบเฉพาะลิงก์รูปภาพออนไลน์ (Google Drive) เพื่อไม่ให้ URL ยาวเกินขีดจำกัดมือถือ
       payload.ph = (payload.ph || []).filter(u => u && !u.startsWith('data:'));
 
-      // ย่อลายเซ็นให้ขนาดเล็กสำหรับส่งข้ามเบราว์เซอร์ (ถ้ารวมแล้วยาวเกินให้เว้นเส้นประ)
       if (payload.sig && payload.sig.startsWith('data:')) {
         payload.sig = await shrinkSignatureForUrl(payload.sig);
       }
@@ -2881,7 +2891,6 @@
             </div>
           </div>`;
 
-        // รอโหลดฟอนต์และรูปภาพ (สูงสุด 2.5 วินาที) แล้วเด้งหน้าต่างพิมพ์อัตโนมัติ
         const imgs = Array.from(document.querySelectorAll('#standalone-print-sheet img'));
         const imgWait = Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
           img.onload = res;
@@ -2904,6 +2913,18 @@
     // =========================================================================
     // 12. ATTACH AFTER PHOTO MODAL (แนบรูปซ่อมเสร็จย้อนหลัง)
     // =========================================================================
+    function showAfterPhotoError(msg) {
+      const box = document.getElementById('ap-error-box');
+      if (!box) return;
+      if (!msg) {
+        box.textContent = '';
+        box.classList.add('hidden');
+      } else {
+        box.textContent = '⚠️ ' + msg;
+        box.classList.remove('hidden');
+      }
+    }
+
     function openAfterPhotoModal(docNo) {
       if (!docNo) return;
       state.modalPhotoDocNo = docNo;
@@ -2912,6 +2933,11 @@
       document.getElementById('ap-preview-wrap').classList.add('hidden');
       document.getElementById('ap-preview-img').src = '';
       document.getElementById('ap-preview-meta').textContent = '';
+      const camIn = document.getElementById('ap-input-cam');
+      const galIn = document.getElementById('ap-input-gal');
+      if (camIn) camIn.value = '';
+      if (galIn) galIn.value = '';
+      showAfterPhotoError('');
       document.getElementById('after-photo-modal').classList.remove('hidden');
     }
 
@@ -2920,13 +2946,18 @@
       if (ev.target) ev.target.value = '';
       if (!file) return;
 
+      showAfterPhotoError('');
+      document.getElementById('ap-preview-meta').textContent = 'กำลังย่อภาพและประทับลายน้ำ...';
+      document.getElementById('ap-preview-wrap').classList.remove('hidden');
+
       try {
         const res = await compressAndWatermarkFile(file, 'ซ่อมเสร็จ');
         state.modalPhotoBase64 = res.dataUrl;
         document.getElementById('ap-preview-img').src = res.dataUrl;
         document.getElementById('ap-preview-meta').textContent = `พร้อมอัปโหลดเข้า Google Drive (${res.sizeKb} KB)`;
-        document.getElementById('ap-preview-wrap').classList.remove('hidden');
       } catch (err) {
+        document.getElementById('ap-preview-wrap').classList.add('hidden');
+        showAfterPhotoError(err.message || 'ไม่สามารถอ่านรูปภาพได้');
         toast(err.message || 'ไม่สามารถอ่านรูปภาพได้', true);
       }
     }
@@ -2934,21 +2965,41 @@
     function clearModalAfterPhoto() {
       state.modalPhotoBase64 = '';
       document.getElementById('ap-preview-wrap').classList.add('hidden');
+      showAfterPhotoError('');
     }
 
     async function submitModalAfterPhoto() {
       if (!state.modalPhotoDocNo || !state.modalPhotoBase64) {
+        showAfterPhotoError('กรุณาถ่ายหรือเลือกรูปซ่อมเสร็จก่อนกดอัปโหลด');
         return toast('กรุณาถ่ายหรือเลือกรูปซ่อมเสร็จก่อน', true);
       }
 
       const docNo = state.modalPhotoDocNo;
       const base64 = state.modalPhotoBase64;
-      setLoading('กำลังอัปโหลดรูปซ่อมเสร็จ...', 'บันทึกเข้า Google Drive และอัปเดตใบเบิก');
+      const btn = document.getElementById('ap-submit-btn');
+      if (btn) btn.disabled = true;
+      showAfterPhotoError('');
+      setLoading('กำลังอัปโหลดรูปซ่อมเสร็จ...', 'บันทึกเข้า Google Drive และอัปเดตใบเบิก (v2.13)');
 
       try {
         await apiCallWithFallback(
-          ['attachAfterPhoto', 'uploadAfterPhoto', 'saveAfterPhoto', 'updateAfterPhoto'],
-          { docNo, photoBase64: base64, photoAfterBase64: base64, imageBase64: base64 }
+          [
+            'attachAfterPhoto', 'uploadAfterPhoto', 'addAfterPhoto',
+            'attachPhoto', 'uploadPhoto', 'saveAfterPhoto', 'updateAfterPhoto',
+            'submitAfterPhoto', 'attachClosePhoto', 'uploadClosePhoto',
+            'closeJobPhoto', 'attachRepairPhoto', 'uploadRepairPhoto'
+          ],
+          {
+            docNo,
+            Doc_No: docNo,
+            photoBase64: base64,
+            photoAfterBase64: base64,
+            afterPhotoBase64: base64,
+            imageBase64: base64,
+            photo: base64,
+            jobLat: state.gps ? state.gps.lat : '',
+            jobLng: state.gps ? state.gps.lng : ''
+          }
         );
 
         const prevLocal = state.localPhotoCache[docNo] || [];
@@ -2961,7 +3012,10 @@
         openPdfModal(docNo);
       } catch (err) {
         hideLoading();
-        toast(err.message, true);
+        showAfterPhotoError(err.message || 'อัปโหลดรูปไม่สำเร็จ');
+        toast(err.message || 'อัปโหลดรูปไม่สำเร็จ', true);
+      } finally {
+        if (btn) btn.disabled = false;
       }
     }
 
