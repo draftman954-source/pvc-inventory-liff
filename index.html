@@ -238,7 +238,7 @@
   <!-- ==================== MAIN CONTENT ==================== -->
   <main class="max-w-5xl mx-auto px-3.5 pt-3.5 space-y-3.5">
 
-    <!-- Gate Screen: Register / Pending / Inactive / Error -->
+    <!-- Gate Screen: Login / Register / Pending / Inactive / Error -->
     <section id="screen-gate" class="hidden sw-card p-5 max-w-lg mx-auto space-y-4"></section>
 
     <!-- ============================================================
@@ -345,7 +345,7 @@
             </div>
           </div>
 
-          <!-- Row 2: รายละเอียดจุดซ่อม (เต็มความกว้าง) -->
+          <!-- Row 2: รายละเอียดจุดซ่อม -->
           <div>
             <label class="text-[11px] font-semibold text-slate-500">รายละเอียดจุดซ่อม *</label>
             <input id="w-location" type="text" placeholder="ระบุซอย / หน้าบ้าน / จุดซ่อม..." class="sw-input w-full mt-1 px-3 py-2 text-xs sm:text-sm" />
@@ -363,7 +363,7 @@
             </div>
           </div>
 
-          <!-- Row 4: รูปถ่ายหลังซ่อมเสร็จ (แนบได้ 1–2 รูป แล้วแต่กรณี) -->
+          <!-- Row 4: รูปถ่ายหลังซ่อมเสร็จ (แนบได้ 1–2 รูป) -->
           <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <p class="text-xs font-bold text-emerald-900">รูปถ่ายหลังซ่อมเสร็จ (แนบได้ 1–2 รูป แล้วแต่กรณี)</p>
@@ -618,7 +618,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-lg">
         <span class="text-xs sm:text-sm font-bold">📄 ใบเบิกวัสดุและอุปกรณ์ประปา (A4)</span>
         <div class="flex flex-wrap items-center gap-2">
-          <a id="pdf-drive-link" href="#" target="_blank" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">📁 เปิดไฟล์ Drive PDF</a>
+          <a id="pdf-drive-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">📁 เปิดไฟล์ Drive PDF</a>
           <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">🖨️ สั่งพิมพ์ / บันทึก PDF</button>
           <button type="button" onclick="closeModal('pdf-modal')" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">ปิด ✕</button>
         </div>
@@ -808,7 +808,7 @@
       <div class="flex items-center justify-between text-white text-xs">
         <span id="zoom-title" class="font-bold"></span>
         <div class="flex items-center gap-2">
-          <a id="zoom-open-link" href="#" target="_blank" class="hidden px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 font-bold">เปิดต้นฉบับ</a>
+          <a id="zoom-open-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 font-bold">เปิดต้นฉบับ</a>
           <button type="button" onclick="closeModal('photo-zoom-modal')" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 font-bold">ปิด ✕</button>
         </div>
       </div>
@@ -818,7 +818,7 @@
 
   <script>
     // =========================================================================
-    // 1. PRODUCTION CONFIGURATION (LINE LIFF & GOOGLE APPS SCRIPT)
+    // 1. PRODUCTION CONFIGURATION & STATE
     // =========================================================================
     const APP_CONFIG = {
       LIFF_ID: '2013499226-Uq6d7Ykt',
@@ -845,13 +845,14 @@
       ledger: [],
       users: [],
       cart: {},
-      afterPhotos: [],      // รูปหลังซ่อมเสร็จสูงสุด 2 รูป (Base64)
+      afterPhotos: [],      // รูปหลังซ่อมเสร็จสูงสุด 2 รูป (Data URL / Base64)
       gps: null,
       activeTab: 'withdraw',
       viewAsUser: false,    // โหมดสลับมุมมองชั่วคราวสำหรับ Admin ดูหน้าจอแบบผู้ใช้งาน
       modalPhotoDocNo: '',
       modalPhotoBase64: '',
-      localSigCache: {},    // เก็บลายเซ็นชั่วคราวใน session สำหรับพิมพ์ใบเบิก A4 ทันที
+      localSigCache: {},    // เก็บลายเซ็นใน session สำหรับพิมพ์ใบเบิก A4 ทันที
+      localPhotoCache: {},  // เก็บรูปซ่อมเสร็จ 1-2 รูปใน session สำหรับพิมพ์ใบเบิก A4 ทันที
       leafletMap: null,
       dontroBounds: null
     };
@@ -859,23 +860,154 @@
     const sigPads = { withdraw: null, ret: null };
     let itemFilterTimer = null;
     let stockFilterTimer = null;
+    let leafletLoadPromise = null;
 
     // =========================================================================
-    // 2. SIGNATURE PAD CONTROLLER (POINTER EVENTS + DPR + RESIZE SAFE)
+    // 2. CORE UI UTILITIES & API CLIENT (ประกาศไว้ด้านบนป้องกัน ReferenceError)
+    // =========================================================================
+    function setLoading(msg) {
+      const el = document.getElementById('loading');
+      const txt = document.getElementById('loading-text');
+      if (txt && msg) txt.textContent = msg;
+      if (el) el.classList.remove('hidden');
+    }
+
+    function hideLoading() {
+      const el = document.getElementById('loading');
+      if (el) el.classList.add('hidden');
+    }
+
+    function toast(msg, isErr = false) {
+      const t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = String(msg || '');
+      t.className = `fixed top-4 left-1/2 -translate-x-1/2 z-[100] max-w-[92%] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold shadow-xl text-white text-center ${isErr ? 'bg-rose-600' : 'bg-slate-900'}`;
+      t.classList.remove('hidden');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.add('hidden'), 3400);
+    }
+
+    function showGate(html) {
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      const gate = document.getElementById('screen-gate');
+      if (gate) {
+        gate.innerHTML = html;
+        gate.classList.remove('hidden');
+      }
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    }
+
+    function openConfirmDialog(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      const okBtn = document.getElementById('confirm-ok-btn');
+      okBtn.onclick = () => {
+        closeModal('confirm-modal');
+        if (typeof onConfirm === 'function') onConfirm();
+      };
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeJs(str) {
+      return String(str == null ? '' : str)
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/"/g, '\\"')
+        .replace(/\n/g, '\\n')
+        .replace(/\r/g, '');
+    }
+
+    function copyText(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = String(text || '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        toast('คัดลอกข้อความเรียบร้อยแล้ว');
+      } catch (_) {
+        toast('ไม่สามารถคัดลอกข้อความได้', true);
+      }
+    }
+
+    function downloadCsv(content, filename) {
+      try {
+        const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      } catch (err) {
+        toast('ส่งออกไฟล์ไม่สำเร็จ: ' + (err.message || err), true);
+      }
+    }
+
+    async function apiCall(payload) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 35000);
+      try {
+        const res = await fetch(APP_CONFIG.GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+        const text = await res.text();
+        let json;
+        try {
+          json = JSON.parse(text);
+        } catch (_) {
+          throw new Error('เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
+        }
+        return json;
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          throw new Error('การเชื่อมต่อฐานข้อมูลนานเกินกำหนด กรุณาลองใหม่');
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // =========================================================================
+    // 3. SIGNATURE PAD CONTROLLER (POINTER EVENTS + DPR + RESIZE SAFE)
     // =========================================================================
     class SignaturePadController {
       constructor(canvasId, boxId, badgeId) {
         this.canvas = document.getElementById(canvasId);
         this.box = document.getElementById(boxId);
         this.badge = document.getElementById(badgeId);
-        this.ctx = this.canvas.getContext('2d');
+        this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
         this.drawing = false;
         this.hasInk = false;
         this.lastX = 0;
         this.lastY = 0;
         this.savedDataUrl = '';
-        this.bindEvents();
-        this.resize(false);
+        if (this.canvas && this.ctx) {
+          this.bindEvents();
+          this.resize(false);
+        }
       }
 
       bindEvents() {
@@ -923,6 +1055,7 @@
       }
 
       resize(restoreInk = true) {
+        if (!this.canvas || !this.ctx) return;
         const rect = this.canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         if (restoreInk && this.hasInk && !this.savedDataUrl) {
@@ -946,14 +1079,17 @@
 
       setSigned(val) {
         this.hasInk = val;
-        this.box.classList.toggle('signed', val);
-        this.badge.textContent = val ? 'ลงชื่อแล้ว ✓' : 'ยังไม่ลงชื่อ';
-        this.badge.className = val
-          ? 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700'
-          : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800';
+        if (this.box) this.box.classList.toggle('signed', val);
+        if (this.badge) {
+          this.badge.textContent = val ? 'ลงชื่อแล้ว ✓' : 'ยังไม่ลงชื่อ';
+          this.badge.className = val
+            ? 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700'
+            : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800';
+        }
       }
 
       clear() {
+        if (!this.canvas || !this.ctx) return;
         const rect = this.canvas.getBoundingClientRect();
         this.ctx.clearRect(0, 0, rect.width || this.canvas.width, rect.height || this.canvas.height);
         this.savedDataUrl = '';
@@ -966,7 +1102,7 @@
     }
 
     // =========================================================================
-    // 3. STARTUP, LIFF AUTH & FAST CACHE RELOAD
+    // 4. STARTUP, LIFF AUTH (ANTI-LOOP) & FAST CACHE RELOAD
     // =========================================================================
     function getCleanLiffRedirectUri() {
       try {
@@ -1015,13 +1151,12 @@
           <button type="button" onclick="triggerManualLiffLogin()" class="sw-btn-confirm w-full py-3 rounded-xl text-white font-bold text-sm">
             เข้าสู่ระบบด้วย LINE
           </button>
-          <a href="${escapeHtml(liffUrl)}" class="block w-full py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-xs">
+          <a href="${escapeHtml(liffUrl)}" target="_top" class="block w-full py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-xs">
             📱 เปิดผ่านแอป LINE (LIFF)
           </a>
           <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-left text-slate-500 space-y-1">
-            <p class="font-bold text-slate-700">หากกดแล้วยังกลับมาหน้านี้ ให้เช็กใน LINE Developers:</p>
-            <p>1. ช่อง <b>Endpoint URL</b> ต้องตรงกับ: <code class="break-all text-sky-700">${escapeHtml(window.location.origin + window.location.pathname)}</code></p>
-            <p>2. แนะนำเปิดจากลิงก์ <b>${escapeHtml(liffUrl)}</b> ในแชท LINE โดยตรง</p>
+            <p class="font-bold text-slate-700">หากเปิดในกรอบ Preview จะล็อกอิน LINE ไม่ได้:</p>
+            <p>• กรุณานำโค้ดไปวางบน GitHub Pages แล้วเปิดจากลิงก์ <b>${escapeHtml(liffUrl)}</b> ในแอป LINE โดยตรงครับ</p>
           </div>
         </div>
       `);
@@ -1031,8 +1166,8 @@
       sigPads.withdraw = new SignaturePadController('w-sig-canvas', 'w-sig-box', 'w-sig-badge');
       sigPads.ret = new SignaturePadController('r-sig-canvas', 'r-sig-box', 'r-sig-badge');
       window.addEventListener('resize', () => {
-        sigPads.withdraw.resize(true);
-        sigPads.ret.resize(true);
+        sigPads.withdraw && sigPads.withdraw.resize(true);
+        sigPads.ret && sigPads.ret.resize(true);
       });
 
       try {
@@ -1040,9 +1175,9 @@
           throw new Error('โหลด LINE LIFF SDK ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
         }
 
-        // หากถูกเปิดใน iframe (เช่น หน้า Preview) ให้หยุดไม่วนลูปล็อกอิน
+        // หากเปิดอยู่ในกรอบ iframe (เช่น หน้า Preview) ให้หยุดไม่วนลูปล็อกอิน
         if (window.self !== window.top) {
-          renderLiffLoginGate('ตรวจพบว่าเปิดอยู่ในกรอบ Preview (iframe) ซึ่ง LINE ไม่อนุญาตให้ล็อกอินอัตโนมัติ กรุณาเปิดผ่านแอป LINE หรือเปิดหน้าเว็บ GitHub Pages โดยตรง');
+          renderLiffLoginGate('ตรวจพบว่าเปิดอยู่ในกรอบ Preview (iframe) ซึ่ง LINE ไม่อนุญาตให้ล็อกอินอัตโนมัติ กรุณาเปิดผ่านแอป LINE หรือหน้า GitHub Pages โดยตรง');
           return;
         }
 
@@ -1060,11 +1195,10 @@
           try { lastAttempt = Number(sessionStorage.getItem('pvc_liff_login_ts') || '0'); } catch (_) {}
           const recentlyTried = lastAttempt > 0 && (Date.now() - lastAttempt) < 15000;
 
-          // ป้องกันหน้าจอกระพริบวนลูป: ล็อกอินอัตโนมัติได้เพียง 1 ครั้งต่อ 15 วินาที
           if (oauthError || recentlyTried) {
             renderLiffLoginGate(oauthError
               ? `LINE แจ้งข้อผิดพลาด: ${oauthError}`
-              : 'ไม่สามารถเข้าสู่ระบบ LINE อัตโนมัติได้ (หยุดการรีโหลดเพื่อกันหน้าจอกระพริบ) กรุณากดปุ่มด้านล่างหรือตรวจสอบ Endpoint URL');
+              : 'ไม่สามารถเข้าสู่ระบบ LINE อัตโนมัติได้ กรุณากดปุ่มด้านล่างหรือเปิดผ่านแอป LINE โดยตรง');
             return;
           }
 
@@ -1073,7 +1207,7 @@
           return;
         }
 
-        // ล็อกอินสำเร็จแล้ว -> ล้างตัวนับลูปและล้างพารามิเตอร์ code/state ออกจากแถบ URL
+        // ล็อกอินผ่านแล้ว -> ล้างตัวนับลูปและล้างพารามิเตอร์ OAuth
         try { sessionStorage.removeItem('pvc_liff_login_ts'); } catch (_) {}
         if (urlParams.has('code') || urlParams.has('state') || urlParams.has('liffClientId')) {
           try { window.history.replaceState({}, document.title, getCleanLiffRedirectUri()); } catch (_) {}
@@ -1112,10 +1246,14 @@
     });
 
     async function reloadAll(forceSpinner = false) {
+      if (!state.userId) {
+        toast('กรุณาเข้าสู่ระบบด้วย LINE ก่อนโหลดข้อมูล', true);
+        return;
+      }
+
       const cacheKey = 'pvc_prod_cache_v4_' + state.userId;
       let usedCache = false;
 
-      // แสดงข้อมูลแคชทันทีเพื่อลดเวลาหมุนรอ
       if (!forceSpinner) {
         try {
           const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
@@ -1181,7 +1319,6 @@
         return showGate(`<h2 class="font-bold text-rose-700">บัญชีถูกระงับสิทธิ์การใช้งาน</h2><p class="text-sm text-slate-600">กรุณาติดต่อผู้ดูแลระบบ กองช่าง ทต.ดอนตรอ</p>`);
       }
 
-      // เก็บเฉพาะวัสดุ ACTIVE
       state.inventory = (res.inventory || []).filter(i => String(i.Status || 'ACTIVE').toUpperCase() === 'ACTIVE');
       state.requisitions = res.requisitions || [];
       state.reqItems = res.reqItems || [];
@@ -1196,19 +1333,16 @@
       document.getElementById('admin-pending-dot').classList.toggle('hidden', pendingUsers === 0);
 
       syncRoleHeaderUI(isCache);
-
       initCategoryDropdowns();
       populateYearDropdown();
       updateHeaderKpis();
 
-      // หากเปิดหน้าเบิกจากแคชอยู่แล้ว ให้อัปเดตเฉพาะตัวเลขสต็อก ไม่รีเซ็ตฟอร์ม/ลายเซ็น
       if (alreadyRendered && state.activeTab === 'withdraw') {
         updateWithdrawItemDropdown(true);
         renderCart();
         return;
       }
 
-      // รองรับเปิดลิงก์จาก QR Code (?sku=...&tab=...)
       const params = new URLSearchParams(window.location.search);
       const reqSku = params.get('sku');
       if (reqSku && !isCache) addSkuByCode(reqSku);
@@ -1258,7 +1392,7 @@
     }
 
     // =========================================================================
-    // 4. NAVIGATION & HEADER KPIs
+    // 5. NAVIGATION, ROLE VIEW SWITCH & HEADER KPIs
     // =========================================================================
     function syncRoleHeaderUI(isCache = false) {
       if (!state.user) return;
@@ -1274,4 +1408,1463 @@
         document.getElementById('hdr-user').textContent = `กองช่าง ทต.ดอนตรอ · ${state.user.Full_Name} (${roleLabel})`;
       }
     }
-// ... existing code ... -->
+
+    function toggleViewAsUser(enable) {
+      if (!state.user || state.user.Role !== 'Admin') return;
+      state.viewAsUser = Boolean(enable);
+      if (state.viewAsUser) {
+        closeModal('admin-modal');
+        closeModal('settings-modal');
+        toast('สลับเป็นมุมมองผู้ใช้งานชั่วคราวแล้ว (กด "🛡️ กลับโหมดแอดมิน" เพื่อคืนค่า)');
+      } else {
+        toast('กลับสู่โหมดแอดมินแล้ว');
+      }
+      syncRoleHeaderUI(false);
+    }
+
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.bnav-btn').forEach(el => el.classList.remove('active'));
+
+      const panel = document.getElementById('tab-' + tabId);
+      if (panel) panel.classList.remove('hidden');
+      const navBtn = document.getElementById('bnav-' + tabId);
+      if (navBtn) navBtn.classList.add('active');
+
+      if (tabId === 'withdraw') {
+        updateWithdrawItemDropdown(true);
+        renderCart();
+        renderAfterPhotoSlots();
+        requestAnimationFrame(() => sigPads.withdraw && sigPads.withdraw.resize(true));
+      } else if (tabId === 'return') {
+        renderReturnTab();
+        requestAnimationFrame(() => sigPads.ret && sigPads.ret.resize(true));
+      } else if (tabId === 'stock') {
+        renderStockList();
+      } else if (tabId === 'history') {
+        populateYearDropdown();
+        renderHistoryList();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function getReqDateObj(r) {
+      const raw = String(r.Created_At || '').trim();
+      if (!raw) return null;
+      // รูปแบบ ISO หรือ yyyy-mm-dd
+      if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+        const d = new Date(raw);
+        if (!isNaN(d.getTime())) return d;
+      }
+      // รูปแบบ dd/mm/yyyy (พ.ศ. หรือ ค.ศ.)
+      const m = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (m) {
+        let y = Number(m[3]);
+        if (y > 2400) y -= 543;
+        return new Date(y, Number(m[2]) - 1, Number(m[1]));
+      }
+      const d = new Date(raw);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    function getReqYearBE(r) {
+      const raw = String(r.Created_At || '');
+      const m = raw.match(/\/(\d{4})/);
+      if (m) {
+        const y = Number(m[1]);
+        return y < 2400 ? y + 543 : y;
+      }
+      const d = getReqDateObj(r);
+      if (d) return d.getFullYear() + 543;
+      return CURRENT_YEAR_BE;
+    }
+
+    function getReqMonth(r) {
+      const raw = String(r.Created_At || '');
+      const m = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (m) return Math.min(12, Math.max(1, Number(m[2])));
+      const d = getReqDateObj(r);
+      return d ? (d.getMonth() + 1) : (new Date().getMonth() + 1);
+    }
+
+    function isReqCancelled(r) {
+      const st = String(r.Status || '').toUpperCase();
+      return st === 'VOIDED' || st === 'REJECTED' || st === 'ยกเลิก';
+    }
+
+    function updateHeaderKpis() {
+      const total = state.inventory.length;
+      const out = state.inventory.filter(i => Number(i.Current_Stock || 0) <= 0).length;
+      const low = state.inventory.filter(i => Number(i.Current_Stock || 0) > 0 && Number(i.Current_Stock || 0) <= Number(i.Reorder_Point || 0)).length;
+      const ready = total - out;
+      const thisYearCases = state.requisitions.filter(r => !isReqCancelled(r) && getReqYearBE(r) === CURRENT_YEAR_BE).length;
+
+      document.getElementById('kpi-total').textContent = total;
+      document.getElementById('kpi-ready').textContent = ready;
+      document.getElementById('kpi-low').textContent = low + out;
+      document.getElementById('kpi-year-label').textContent = `ซ่อมปี ${CURRENT_YEAR_BE}`;
+      document.getElementById('kpi-docs').textContent = `${thisYearCases} เคส`;
+    }
+
+    function openYearStats() {
+      switchTab('history');
+      const sel = document.getElementById('his-year-select');
+      if (sel) {
+        sel.value = String(CURRENT_YEAR_BE);
+        renderHistoryList();
+      }
+    }
+
+    // =========================================================================
+    // 6. TAB 1: เบิกอุปกรณ์ (DROPDOWN + CART + 1-2 AFTER PHOTOS + GPS + SIG)
+    // =========================================================================
+    function initCategoryDropdowns() {
+      const cats = Array.from(new Set(state.inventory.map(i => i.Category || 'อื่นๆ').filter(Boolean)));
+      const optionsHtml = `<option value="ALL">ทั้งหมดทุกหมวด (${state.inventory.length} รายการ)</option>` +
+        cats.map(c => {
+          const cnt = state.inventory.filter(i => (i.Category || 'อื่นๆ') === c).length;
+          return `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${cnt})</option>`;
+        }).join('');
+
+      ['w-cat-select', 'st-cat-select'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const prev = el.value || 'ALL';
+        el.innerHTML = optionsHtml;
+        if (Array.from(el.options).some(o => o.value === prev)) el.value = prev;
+      });
+    }
+
+    function debouncedItemDropdown() {
+      clearTimeout(itemFilterTimer);
+      itemFilterTimer = setTimeout(() => updateWithdrawItemDropdown(false), 160);
+    }
+
+    function updateWithdrawItemDropdown(keepSelected = false) {
+      const cat = document.getElementById('w-cat-select')?.value || 'ALL';
+      const q = (document.getElementById('w-quick-filter')?.value || '').toLowerCase().trim();
+      const sel = document.getElementById('w-item-select');
+      if (!sel) return;
+      const prevSku = keepSelected ? sel.value : '';
+
+      const matches = state.inventory.filter(i => {
+        if (cat !== 'ALL' && (i.Category || 'อื่นๆ') !== cat) return false;
+        if (!q) return true;
+        return (`${i.SKU} ${i.Item_Name} ${i.Category} ${i.Bin_Location}`).toLowerCase().includes(q);
+      });
+
+      document.getElementById('w-item-match-count').textContent = matches.length;
+      if (!matches.length) {
+        sel.innerHTML = '<option value="">-- ไม่พบอุปกรณ์ที่ตรงเงื่อนไข --</option>';
+        onWithdrawItemChange();
+        return;
+      }
+
+      sel.innerHTML = matches.map(i => {
+        const stock = Number(i.Current_Stock || 0);
+        const unit = i.Base_Unit || 'ชิ้น';
+        const tag = stock <= 0 ? ' [หมดคลัง]' : ` (เหลือ ${stock} ${unit})`;
+        return `<option value="${escapeHtml(i.SKU)}">${escapeHtml(i.Item_Name)}${escapeHtml(tag)}</option>`;
+      }).join('');
+
+      if (prevSku && matches.some(i => i.SKU === prevSku)) sel.value = prevSku;
+      onWithdrawItemChange();
+    }
+
+    function onWithdrawItemChange() {
+      const sku = document.getElementById('w-item-select')?.value || '';
+      const infoEl = document.getElementById('w-item-info');
+      const badgeEl = document.getElementById('w-selected-badge');
+      const item = state.inventory.find(i => i.SKU === sku);
+
+      if (!item) {
+        infoEl.className = 'px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 font-medium';
+        infoEl.textContent = 'ยังไม่ได้เลือกรายการอุปกรณ์';
+        badgeEl.textContent = 'รอเลือก';
+        return;
+      }
+
+      const stock = Number(item.Current_Stock || 0);
+      const low = stock > 0 && stock <= Number(item.Reorder_Point || 0);
+      const out = stock <= 0;
+      const inCart = Number(state.cart[sku] || 0);
+      const unit = item.Base_Unit || 'ชิ้น';
+
+      infoEl.className = out
+        ? 'px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-800 font-medium flex flex-wrap items-center justify-between gap-2'
+        : low
+          ? 'px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-medium flex flex-wrap items-center justify-between gap-2'
+          : 'px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-medium flex flex-wrap items-center justify-between gap-2';
+
+      infoEl.innerHTML = `
+        <span>รหัส: <b>${escapeHtml(item.SKU)}</b> · โซน: <b>${escapeHtml(item.Bin_Location || '-')}</b> · ราคา ${Number(item.Unit_Cost || 0).toLocaleString('th-TH')} บ./${escapeHtml(unit)}</span>
+        <span class="font-extrabold">${out ? 'หมดคลัง (0)' : `คงเหลือ ${stock} ${escapeHtml(unit)}`}${inCart ? ` (ในตะกร้า ${inCart})` : ''}</span>
+      `;
+      badgeEl.textContent = out ? 'หมดคลัง' : `เหลือ ${stock} ${unit}`;
+    }
+
+    function stepQty(delta) {
+      const el = document.getElementById('w-qty-input');
+      const next = Math.max(1, Number(el.value || 1) + delta);
+      el.value = next;
+    }
+
+    function addSelectedToCart() {
+      const sku = document.getElementById('w-item-select')?.value;
+      const qty = Math.max(1, Math.floor(Number(document.getElementById('w-qty-input')?.value || 1)));
+      if (!sku) return toast('กรุณาเลือกรายการอุปกรณ์ก่อน', true);
+      const item = state.inventory.find(i => i.SKU === sku);
+      if (!item) return;
+
+      const stock = Number(item.Current_Stock || 0);
+      const nextQty = Number(state.cart[sku] || 0) + qty;
+      if (stock <= 0) return toast(`${item.Item_Name} หมดคลังแล้ว`, true);
+      if (nextQty > stock) return toast(`สต็อกไม่พอ (คงเหลือ ${stock} ${item.Base_Unit || 'ชิ้น'})`, true);
+
+      state.cart[sku] = nextQty;
+      document.getElementById('w-qty-input').value = 1;
+      saveDraftCart();
+      renderCart();
+      onWithdrawItemChange();
+      toast(`เพิ่ม ${item.Item_Name} (+${qty}) ลงรายการเบิกแล้ว`);
+    }
+
+    function addSkuByCode(code) {
+      const clean = String(code || '').trim();
+      const item = state.inventory.find(i => i.SKU === clean);
+      if (!item) return toast(`ไม่พบรหัสอุปกรณ์ ${clean}`, true);
+      if (Number(item.Current_Stock || 0) <= Number(state.cart[clean] || 0)) {
+        return toast(`สต็อก ${item.Item_Name} ไม่เพียงพอ`, true);
+      }
+      state.cart[clean] = Number(state.cart[clean] || 0) + 1;
+      saveDraftCart();
+      renderCart();
+      onWithdrawItemChange();
+      toast(`📷 เพิ่ม ${item.Item_Name} (+1) จาก QR แล้ว`);
+    }
+
+    async function scanQrSku() {
+      try {
+        if (typeof liff !== 'undefined' && liff.isInClient && liff.isInClient() && liff.scanCodeV2) {
+          const res = await liff.scanCodeV2();
+          if (res && res.value) {
+            let sku = res.value;
+            try {
+              const u = new URL(res.value);
+              if (u.searchParams.get('sku')) sku = u.searchParams.get('sku');
+            } catch (_) {}
+            addSkuByCode(sku);
+          }
+        } else {
+          toast('ปุ่มสแกน QR ใช้งานได้เมื่อเปิดผ่านแอป LINE บนมือถือ', true);
+        }
+      } catch (err) {
+        toast('ยกเลิกหรือสแกน QR ไม่สำเร็จ', true);
+      }
+    }
+
+    function changeCartQty(sku, delta) {
+      const item = state.inventory.find(i => i.SKU === sku);
+      if (!item) return;
+      const next = Number(state.cart[sku] || 0) + delta;
+      if (next <= 0) delete state.cart[sku];
+      else if (next > Number(item.Current_Stock || 0)) {
+        return toast(`สต็อกคงเหลือ ${item.Current_Stock} ${item.Base_Unit || 'ชิ้น'}`, true);
+      } else {
+        state.cart[sku] = next;
+      }
+      saveDraftCart();
+      renderCart();
+      onWithdrawItemChange();
+    }
+
+    function clearCart() {
+      state.cart = {};
+      saveDraftCart();
+      renderCart();
+      onWithdrawItemChange();
+    }
+
+    function saveDraftCart() {
+      try { localStorage.setItem('pvc_draft_cart_v4', JSON.stringify(state.cart)); } catch (_) {}
+    }
+
+    function loadDraftCart() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('pvc_draft_cart_v4') || '{}');
+        if (saved && typeof saved === 'object') state.cart = saved;
+      } catch (_) { state.cart = {}; }
+    }
+
+    function renderCart() {
+      const keys = Object.keys(state.cart).filter(sku => state.inventory.some(i => i.SKU === sku) && state.cart[sku] > 0);
+      document.getElementById('w-cart-count').textContent = keys.length;
+      const listEl = document.getElementById('w-cart-list');
+      const sumEl = document.getElementById('w-cart-summary');
+
+      if (!keys.length) {
+        listEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-3">ยังไม่ได้เลือกรายการอุปกรณ์</p>';
+        sumEl.classList.add('hidden');
+        return;
+      }
+
+      let total = 0;
+      listEl.innerHTML = keys.map(sku => {
+        const it = state.inventory.find(i => i.SKU === sku);
+        const qty = Number(state.cart[sku]);
+        const cost = Number(it.Unit_Cost || 0);
+        const line = qty * cost;
+        total += line;
+        return `
+          <div class="p-2.5 rounded-2xl bg-sky-50/60 border border-sky-100 flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <p class="font-bold text-slate-800 truncate">${escapeHtml(it.Item_Name)}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(sku)} · ${line.toLocaleString('th-TH')} บาท</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="changeCartQty('${escapeJs(sku)}', -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-200 font-bold text-slate-700">−</button>
+              <span class="w-7 text-center font-extrabold text-slate-800">${qty}</span>
+              <button type="button" onclick="changeCartQty('${escapeJs(sku)}', 1)" class="w-7 h-7 rounded-lg bg-sky-600 text-white font-bold">+</button>
+            </div>
+          </div>`;
+      }).join('');
+
+      sumEl.classList.remove('hidden');
+      sumEl.innerHTML = `
+        <span>รวมมูลค่าอุปกรณ์ทั้งสิ้น</span>
+        <span class="text-sky-700">${total.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท</span>
+      `;
+    }
+
+    // ---- รูปหลังซ่อมเสร็จ 1-2 รูป + ประทับลายน้ำ ----
+    function compressAndWatermarkFile(file, labelText) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('อ่านไฟล์รูปไม่สำเร็จ'));
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('ไฟล์ไม่ใช่รูปภาพที่รองรับ'));
+          img.onload = () => {
+            const maxDim = 1024;
+            let w = img.width, h = img.height;
+            if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+            else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+            const cv = document.createElement('canvas');
+            cv.width = w;
+            cv.height = h;
+            const ctx = cv.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+
+            const barH = Math.max(32, Math.round(h * 0.075));
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.fillRect(0, h - barH, w, barH);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `bold ${Math.max(12, Math.round(barH * 0.42))}px "Noto Sans Thai", sans-serif`;
+            const nowTxt = new Date().toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+            const gpsTxt = state.gps ? `GPS ${state.gps.lat.toFixed(5)},${state.gps.lng.toFixed(5)}` : 'ต.ดอนตรอ';
+            const actor = state.user ? state.user.Full_Name : '';
+            ctx.fillText(`${labelText} | ${nowTxt} | ${gpsTxt} | ${actor}`, 10, h - Math.round(barH * 0.32), w - 20);
+            resolve(cv.toDataURL('image/jpeg', 0.76));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleAfterPhotosUpload(ev) {
+      const files = Array.from(ev.target.files || []);
+      ev.target.value = '';
+      if (!files.length) return;
+      if (state.afterPhotos.length >= 2) {
+        return toast('แนบรูปหลังซ่อมเสร็จได้สูงสุด 2 รูป หากต้องการเปลี่ยนให้ลบรูปเดิมก่อน', true);
+      }
+
+      const slotsLeft = 2 - state.afterPhotos.length;
+      const toProcess = files.slice(0, slotsLeft);
+      setLoading('กำลังย่อภาพและประทับลายน้ำ...');
+      try {
+        for (const f of toProcess) {
+          const idx = state.afterPhotos.length + 1;
+          const dataUrl = await compressAndWatermarkFile(f, `ซ่อมเสร็จ (รูปที่ ${idx})`);
+          state.afterPhotos.push(dataUrl);
+        }
+        renderAfterPhotoSlots();
+        toast(`แนบรูปซ่อมเสร็จแล้ว (${state.afterPhotos.length}/2 รูป)`);
+      } catch (err) {
+        toast(err.message || 'ประมวลผลรูปภาพไม่สำเร็จ', true);
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function removeAfterPhoto(index) {
+      state.afterPhotos.splice(index, 1);
+      renderAfterPhotoSlots();
+    }
+
+    function renderAfterPhotoSlots() {
+      const badge = document.getElementById('w-photo-count-badge');
+      const slotsEl = document.getElementById('w-photo-slots');
+      if (!badge || !slotsEl) return;
+
+      const cnt = state.afterPhotos.length;
+      badge.textContent = `${cnt}/2 รูป`;
+      badge.className = cnt > 0
+        ? 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white'
+        : 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 text-slate-600';
+
+      slotsEl.innerHTML = [0, 1].map(idx => {
+        const src = state.afterPhotos[idx];
+        if (src) {
+          return `
+            <div class="relative rounded-xl overflow-hidden border border-emerald-300 bg-white shadow-xs">
+              <img src="${src}" onclick="openPhotoZoom('รูปซ่อมเสร็จ #${idx + 1}', state.afterPhotos[${idx}])" class="w-full h-28 object-cover cursor-pointer" alt="รูปซ่อมเสร็จ ${idx + 1}" />
+              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-emerald-700/90 text-white text-[10px] font-bold">รูปที่ ${idx + 1}</span>
+              <button type="button" onclick="removeAfterPhoto(${idx})" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600/95 text-white text-xs font-bold flex items-center justify-center shadow">✕</button>
+            </div>`;
+        }
+        return `
+          <div class="h-28 rounded-xl border-2 border-dashed border-emerald-200 bg-white/70 flex flex-col items-center justify-center text-center px-2 text-[11px] text-slate-400">
+            <span>รูปที่ ${idx + 1}</span>
+            <span class="text-[10px]">${idx === 0 ? '(ไม่บังคับ)' : '(แนบเพิ่มได้)'}</span>
+          </div>`;
+      }).join('');
+    }
+
+    function captureGpsReal() {
+      if (!navigator.geolocation) {
+        return toast('อุปกรณ์นี้ไม่รองรับการจับพิกัด GPS', true);
+      }
+      document.getElementById('w-gps-text').textContent = 'กำลังจับพิกัด GPS...';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.gps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          document.getElementById('w-gps-dot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
+          document.getElementById('w-gps-text').textContent = `${state.gps.lat.toFixed(6)}, ${state.gps.lng.toFixed(6)} (±${Math.round(pos.coords.accuracy)} ม.)`;
+          toast('📍 จับพิกัด GPS หน้างานเรียบร้อย');
+        },
+        (err) => {
+          document.getElementById('w-gps-text').textContent = 'จับพิกัดไม่สำเร็จ กรุณาเปิดอนุญาตตำแหน่ง';
+          toast('ไม่สามารถดึงพิกัด GPS ได้: ' + (err.message || ''), true);
+        },
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+      );
+    }
+
+    async function submitWithdraw() {
+      const keys = Object.keys(state.cart).filter(sku => state.cart[sku] > 0);
+      if (!keys.length) return toast('กรุณาเลือกอุปกรณ์อย่างน้อย 1 รายการ', true);
+
+      const locDetail = document.getElementById('w-location').value.trim();
+      if (!locDetail) return toast('กรุณาระบุรายละเอียดจุดซ่อม', true);
+
+      const sigDataUrl = sigPads.withdraw ? sigPads.withdraw.toDataURL() : '';
+      if (!sigDataUrl) return toast('กรุณาลงลายมือชื่อผู้เบิกก่อนยืนยัน', true);
+
+      const village = document.getElementById('w-village').value;
+      const budget = document.getElementById('w-budget').value;
+      const reporterName = document.getElementById('w-reporter-name').value.trim();
+      const reporterPhone = document.getElementById('w-reporter-phone').value.trim();
+      const workOrder = [reporterName, reporterPhone ? `โทร ${reporterPhone}` : ''].filter(Boolean).join(' · ');
+      const locationText = `${village} — ${locDetail}`;
+      const note = document.getElementById('w-note').value.trim();
+      const embedSig = document.getElementById('w-embed-sig').checked;
+
+      const items = keys.map(sku => ({ sku, qty: Number(state.cart[sku]) }));
+
+      const btn = document.getElementById('btn-submit-withdraw');
+      btn.disabled = true;
+      setLoading('กำลังบันทึกการเบิกอุปกรณ์และสร้างใบเบิก...');
+
+      try {
+        const res = await apiCall({
+          action: 'withdraw',
+          userId: state.userId,
+          items,
+          locationText,
+          workOrder,
+          budgetCode: budget,
+          note,
+          jobLat: state.gps ? state.gps.lat : '',
+          jobLng: state.gps ? state.gps.lng : '',
+          signatureBase64: sigDataUrl,
+          photoAfterBase64: state.afterPhotos[0] || '',
+          photoAfter2Base64: state.afterPhotos[1] || '',
+          photoBeforeBase64: state.afterPhotos[0] || ''
+        });
+        if (res.status !== 'success') throw new Error(res.message || 'บันทึกการเบิกไม่สำเร็จ');
+
+        const docNo = res.docNo || '';
+        if (docNo) {
+          state.localSigCache[docNo] = embedSig ? sigDataUrl : '';
+          state.localPhotoCache[docNo] = [...state.afterPhotos];
+        }
+
+        // รีเซ็ตฟอร์มหลังเบิกสำเร็จ
+        clearCart();
+        document.getElementById('w-location').value = '';
+        document.getElementById('w-reporter-name').value = '';
+        document.getElementById('w-reporter-phone').value = '';
+        document.getElementById('w-note').value = '';
+        state.afterPhotos = [];
+        state.gps = null;
+        document.getElementById('w-gps-dot').className = 'w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0';
+        document.getElementById('w-gps-text').textContent = 'ยังไม่ได้จับพิกัด (ไม่บังคับ)';
+        renderAfterPhotoSlots();
+        sigPads.withdraw && sigPads.withdraw.clear();
+
+        toast(`✅ เบิกอุปกรณ์สำเร็จ! เลขที่ ${docNo}`);
+        await reloadAll(true);
+        if (docNo) openPdfModal(docNo);
+      } catch (err) {
+        toast(err.message || 'เกิดข้อผิดพลาดในการบันทึกใบเบิก', true);
+      } finally {
+        btn.disabled = false;
+        hideLoading();
+      }
+    }
+
+    // =========================================================================
+    // 7. TAB 2: คืนของเหลือ / แยกซากชำรุด
+    // =========================================================================
+    function renderReturnTab() {
+      const sel = document.getElementById('ret-doc');
+      const docs = state.requisitions.filter(r => !isReqCancelled(r));
+      sel.innerHTML = docs.map(r =>
+        `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Location_Text || '-')} (${escapeHtml(r.Requester_Name || '')})</option>`
+      ).join('') || '<option value="">ไม่มีใบเบิกที่สามารถคืนได้</option>';
+      renderReturnItems();
+    }
+
+    function renderReturnItems() {
+      const docNo = document.getElementById('ret-doc')?.value;
+      const box = document.getElementById('ret-items');
+      const items = state.reqItems.filter(it => it.Doc_No === docNo);
+
+      if (!items.length) {
+        box.innerHTML = '<p class="text-xs text-slate-400 text-center py-3">ไม่พบรายการวัสดุของใบเบิกนี้</p>';
+        return;
+      }
+
+      box.innerHTML = items.map(it => {
+        const issued = Number(it.Qty_Issued || 0);
+        const retGood = Number(it.Qty_Returned_Good || 0);
+        const retScrap = Number(it.Qty_Returned_Scrap || 0);
+        const rem = Math.max(0, issued - retGood - retScrap);
+        return `
+          <div class="p-3 rounded-2xl bg-sky-50/50 border border-sky-100 space-y-2 text-xs">
+            <div class="flex justify-between items-start gap-2">
+              <p class="font-bold text-slate-800">${escapeHtml(it.Item_Name)}</p>
+              <span class="shrink-0 text-[11px] font-semibold text-sky-700">เบิก ${issued} · คืนได้ ${rem} ${escapeHtml(it.Unit || '')}</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-emerald-700 font-semibold">คืนของดีเข้าคลัง</label>
+                <input type="number" min="0" max="${rem}" value="0" data-ret-good="${escapeHtml(it.SKU)}" class="sw-input w-full mt-0.5 px-2.5 py-1.5 text-xs font-bold" />
+              </div>
+              <div>
+                <label class="text-[11px] text-rose-600 font-semibold">ซากชำรุด</label>
+                <input type="number" min="0" max="${rem}" value="0" data-ret-scrap="${escapeHtml(it.SKU)}" class="sw-input w-full mt-0.5 px-2.5 py-1.5 text-xs font-bold" />
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function submitReturn() {
+      const docNo = document.getElementById('ret-doc')?.value;
+      if (!docNo) return toast('กรุณาเลือกใบเบิกอ้างอิง', true);
+
+      const sig = sigPads.ret ? sigPads.ret.toDataURL() : '';
+      if (!sig) return toast('กรุณาลงลายมือชื่อผู้คืนอุปกรณ์ก่อน', true);
+
+      const returns = [];
+      document.querySelectorAll('[data-ret-good]').forEach(el => {
+        const sku = el.dataset.retGood;
+        const goodQty = Math.max(0, Number(el.value || 0));
+        const scrapEl = document.querySelector(`[data-ret-scrap="${CSS.escape(sku)}"]`);
+        const scrapQty = Math.max(0, Number(scrapEl ? scrapEl.value : 0));
+        if (goodQty > 0 || scrapQty > 0) {
+          returns.push({ sku, goodQty, scrapQty });
+        }
+      });
+
+      if (!returns.length) return toast('กรุณาระบุจำนวนคืนอย่างน้อย 1 รายการ', true);
+
+      setLoading('กำลังบันทึกการคืนอุปกรณ์...');
+      try {
+        const res = await apiCall({
+          action: 'returnItems',
+          userId: state.userId,
+          docNo,
+          returns,
+          note: document.getElementById('ret-note').value.trim(),
+          signatureBase64: sig
+        });
+        if (res.status !== 'success') throw new Error(res.message || 'บันทึกการคืนไม่สำเร็จ');
+        document.getElementById('ret-note').value = '';
+        sigPads.ret && sigPads.ret.clear();
+        toast('✅ บันทึกการคืนอุปกรณ์เรียบร้อยแล้ว');
+        await reloadAll(true);
+      } catch (err) {
+        toast(err.message || 'บันทึกการคืนไม่สำเร็จ', true);
+      } finally { hideLoading(); }
+    }
+
+    // =========================================================================
+    // 8. TAB 3: เช็กสต๊อก
+    // =========================================================================
+    function debouncedStockList() {
+      clearTimeout(stockFilterTimer);
+      stockFilterTimer = setTimeout(renderStockList, 160);
+    }
+
+    function renderStockList() {
+      const cat = document.getElementById('st-cat-select')?.value || 'ALL';
+      const st = document.getElementById('st-status-select')?.value || 'ALL';
+      const q = (document.getElementById('st-search')?.value || '').toLowerCase().trim();
+
+      const rows = state.inventory.filter(i => {
+        const stock = Number(i.Current_Stock || 0);
+        const reorder = Number(i.Reorder_Point || 0);
+        if (cat !== 'ALL' && (i.Category || 'อื่นๆ') !== cat) return false;
+        if (st === 'READY' && stock <= 0) return false;
+        if (st === 'LOW' && !(stock > 0 && stock <= reorder)) return false;
+        if (st === 'OUT' && stock > 0) return false;
+        if (!q) return true;
+        return (`${i.SKU} ${i.Item_Name} ${i.Category} ${i.Bin_Location}`).toLowerCase().includes(q);
+      });
+
+      document.getElementById('st-list').innerHTML = rows.map(i => {
+        const stock = Number(i.Current_Stock || 0);
+        const reorder = Number(i.Reorder_Point || 0);
+        const out = stock <= 0;
+        const low = !out && stock <= reorder;
+        const border = out ? 'border-l-4 border-l-rose-500' : low ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500';
+        const txtCls = out ? 'text-rose-600' : low ? 'text-amber-600' : 'text-emerald-600';
+        return `
+          <div class="sw-card p-3.5 ${border} flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <p class="font-bold text-sm text-slate-800 truncate">${escapeHtml(i.Item_Name)}</p>
+              <p class="text-slate-500 mt-0.5">${escapeHtml(i.SKU)} · โซน <b>${escapeHtml(i.Bin_Location || '-')}</b> · จุดสั่งซื้อ ${reorder}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-lg font-extrabold leading-tight ${txtCls}">${stock}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(i.Base_Unit || 'ชิ้น')}</p>
+            </div>
+          </div>`;
+      }).join('') || '<div class="sw-card p-6 text-center text-xs text-slate-400 lg:col-span-2">ไม่พบรายการวัสดุตามเงื่อนไขที่เลือก</div>';
+    }
+
+    // =========================================================================
+    // 9. TAB 4: ประวัติการเบิก & สถิติการซ่อมประจำปี
+    // =========================================================================
+    function populateYearDropdown() {
+      const sel = document.getElementById('his-year-select');
+      if (!sel) return;
+      const prev = sel.value || String(CURRENT_YEAR_BE);
+      const years = Array.from(new Set([CURRENT_YEAR_BE, ...state.requisitions.map(r => getReqYearBE(r))])).sort((a, b) => b - a);
+      sel.innerHTML = years.map(y =>
+        `<option value="${y}">${y === CURRENT_YEAR_BE ? `ปี ${y} (ปีนี้)` : `ปี ${y}`}</option>`
+      ).join('') + `<option value="ALL">ทุกปี (${years.length} ปี)</option>`;
+      sel.value = Array.from(sel.options).some(o => o.value === prev) ? prev : String(CURRENT_YEAR_BE);
+    }
+
+    function renderAnnualStats(selectedYear) {
+      const activeAll = state.requisitions.filter(r => !isReqCancelled(r));
+      const isAllYears = selectedYear === 'ALL';
+      const yearNum = isAllYears ? null : Number(selectedYear);
+      const list = isAllYears ? activeAll : activeAll.filter(r => getReqYearBE(r) === yearNum);
+
+      const caseCount = list.length;
+      const totalBaht = list.reduce((s, r) => s + Number(r.Material_Total_Baht || 0), 0);
+
+      const vCounts = DONTRO_VILLAGES.map(v => ({
+        short: v,
+        count: list.filter(r => String(r.Location_Text || '').includes(v)).length
+      }));
+      const topVillage = [...vCounts].sort((a, b) => b.count - a.count)[0];
+
+      let diffBadge = '';
+      if (!isAllYears) {
+        const prevCount = activeAll.filter(r => getReqYearBE(r) === yearNum - 1).length;
+        if (prevCount > 0) {
+          const diff = caseCount - prevCount;
+          const pct = Math.round((diff / prevCount) * 100);
+          diffBadge = diff > 0
+            ? `<span class="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-bold">+${diff} เคส (+${pct}%) จากปี ${yearNum - 1}</span>`
+            : diff < 0
+              ? `<span class="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[9px] font-bold">${diff} เคส (${pct}%) จากปี ${yearNum - 1}</span>`
+              : `<span class="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[9px] font-bold">เท่าปี ${yearNum - 1}</span>`;
+        } else {
+          diffBadge = `<span class="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[9px] font-bold">ปี พ.ศ. ${yearNum}</span>`;
+        }
+      } else {
+        const yearsCount = Math.max(1, new Set(activeAll.map(r => getReqYearBE(r))).size);
+        diffBadge = `<span class="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[9px] font-bold">เฉลี่ย ${(caseCount / yearsCount).toFixed(1)} เคส/ปี</span>`;
+      }
+
+      document.getElementById('stats-kpi-grid').innerHTML = `
+        <div class="p-2.5 rounded-2xl bg-sky-50 border border-sky-200 text-center">
+          <p class="text-[10px] font-semibold text-sky-800">${isAllYears ? 'ซ่อมสะสมทั้งหมด' : `ซ่อมปี ${yearNum}`}</p>
+          <p class="text-lg font-extrabold text-sky-700 leading-tight mt-0.5">${caseCount} <span class="text-xs font-bold">เคส</span></p>
+          ${diffBadge}
+        </div>
+        <div class="p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+          <p class="text-[10px] font-semibold text-emerald-800">มูลค่าวัสดุรวม</p>
+          <p class="text-base sm:text-lg font-extrabold text-emerald-700 leading-tight mt-0.5">${totalBaht.toLocaleString('th-TH')}</p>
+          <span class="inline-block mt-1 text-[9px] text-emerald-700 font-semibold">บาท (เฉลี่ย ${caseCount ? Math.round(totalBaht / caseCount).toLocaleString('th-TH') : 0} บ./เคส)</span>
+        </div>
+        <div class="p-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+          <p class="text-[10px] font-semibold text-amber-800">ซ่อมบ่อยสุด</p>
+          <p class="text-sm sm:text-base font-extrabold text-amber-700 leading-tight mt-1">${topVillage && topVillage.count > 0 ? topVillage.short : '-'}</p>
+          <span class="inline-block mt-1 text-[9px] text-amber-800 font-semibold">${topVillage && topVillage.count > 0 ? `${topVillage.count} เคส` : 'ยังไม่มีข้อมูล'}</span>
+        </div>
+      `;
+
+      const chartTitle = document.getElementById('stats-chart-title');
+      const chartSub = document.getElementById('stats-chart-sub');
+      const chartEl = document.getElementById('stats-bar-chart');
+
+      if (!isAllYears) {
+        chartTitle.textContent = `กราฟจำนวนเคสซ่อมรายเดือน (ปี ${yearNum})`;
+        chartSub.textContent = 'แตะแท่งเพื่อดูรายละเอียดเดือน';
+        const mCounts = Array(12).fill(0);
+        const mCosts = Array(12).fill(0);
+        list.forEach(r => {
+          const idx = Math.min(11, Math.max(0, getReqMonth(r) - 1));
+          mCounts[idx] += 1;
+          mCosts[idx] += Number(r.Material_Total_Baht || 0);
+        });
+        const maxM = Math.max(1, ...mCounts);
+        chartEl.innerHTML = `<div class="grid grid-cols-12 gap-1 items-end h-28 pt-3">${mCounts.map((c, idx) => {
+          const hPct = c > 0 ? Math.max(16, Math.round((c / maxM) * 100)) : 5;
+          const barColor = c > 0 ? 'bg-gradient-to-t from-sky-600 to-cyan-400 hover:from-sky-700 hover:to-cyan-500' : 'bg-slate-200';
+          return `
+            <button type="button" onclick="toast('${THAI_MONTHS_SHORT[idx]} ${yearNum}: ซ่อม ${c} เคส (มูลค่า ${mCosts[idx].toLocaleString('th-TH')} บาท)')" class="flex flex-col items-center justify-end h-full focus:outline-none">
+              <span class="text-[9px] font-extrabold ${c > 0 ? 'text-sky-700' : 'text-transparent'} leading-none mb-1">${c}</span>
+              <div class="w-full max-w-[20px] rounded-t-md transition-all ${barColor}" style="height:${hPct}%"></div>
+              <span class="text-[9px] font-semibold text-slate-500 mt-1 leading-none">${THAI_MONTHS_SHORT[idx]}</span>
+            </button>`;
+        }).join('')}</div>`;
+      } else {
+        chartTitle.textContent = 'เปรียบเทียบจำนวนเคสซ่อมแต่ละปี พ.ศ.';
+        chartSub.textContent = 'กดที่แท่งปีเพื่อเจาะดูรายเดือน';
+        const years = Array.from(new Set(activeAll.map(r => getReqYearBE(r)))).sort((a, b) => a - b);
+        const yData = years.map(y => {
+          const sub = activeAll.filter(r => getReqYearBE(r) === y);
+          return { year: y, count: sub.length, cost: sub.reduce((s, r) => s + Number(r.Material_Total_Baht || 0), 0) };
+        });
+        const maxY = Math.max(1, ...yData.map(d => d.count));
+        chartEl.innerHTML = `<div class="space-y-2">${yData.map(d => {
+          const pct = Math.max(10, Math.round((d.count / maxY) * 100));
+          const isCur = d.year === CURRENT_YEAR_BE;
+          return `
+            <button type="button" onclick="document.getElementById('his-year-select').value='${d.year}';renderHistoryList();" class="w-full text-left space-y-1">
+              <div class="flex justify-between text-[11px] font-bold">
+                <span class="${isCur ? 'text-sky-800' : 'text-slate-700'}">ปี พ.ศ. ${d.year} ${isCur ? '(ปีนี้)' : ''}</span>
+                <span class="text-slate-700">${d.count} เคส · ${d.cost.toLocaleString('th-TH')} บ.</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-slate-200 overflow-hidden">
+                <div class="h-full rounded-full ${isCur ? 'bg-gradient-to-r from-sky-600 to-cyan-400' : 'bg-indigo-400'}" style="width:${pct}%"></div>
+              </div>
+            </button>`;
+        }).join('')}</div>`;
+      }
+
+      const maxV = Math.max(1, ...vCounts.map(v => v.count));
+      document.getElementById('stats-village-bars').innerHTML = vCounts.map(v => {
+        const pct = v.count > 0 ? Math.max(12, Math.round((v.count / maxV) * 100)) : 0;
+        return `
+          <div class="space-y-0.5 text-[11px]">
+            <div class="flex justify-between">
+              <span class="text-slate-700 font-medium">${v.short}</span>
+              <span class="font-bold ${v.count > 0 ? 'text-sky-800' : 'text-slate-400'}">${v.count} เคส</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-white border border-sky-100 overflow-hidden">
+              <div class="h-full rounded-full bg-sky-500" style="width:${pct}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+
+      const budgetCounts = {};
+      list.forEach(r => {
+        const b = r.Budget_Code || 'ซ่อมบำรุงปกติ';
+        budgetCounts[b] = (budgetCounts[b] || 0) + 1;
+      });
+      const bEntries = Object.entries(budgetCounts).sort((a, b) => b[1] - a[1]);
+      document.getElementById('stats-budget-chips').innerHTML = bEntries.length
+        ? bEntries.map(([b, c]) => `<span class="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[10px] font-bold text-emerald-800">${escapeHtml(b)}: ${c}</span>`).join('')
+        : '<span class="text-[10px] text-slate-400">ยังไม่มีรายการ</span>';
+
+      const docSet = new Set(list.map(r => r.Doc_No));
+      const itemMap = {};
+      state.reqItems.forEach(it => {
+        if (!docSet.has(it.Doc_No)) return;
+        const net = Math.max(0, Number(it.Qty_Issued || 0) - Number(it.Qty_Returned_Good || 0));
+        if (net <= 0) return;
+        if (!itemMap[it.SKU]) itemMap[it.SKU] = { name: it.Item_Name, qty: 0, unit: it.Unit || 'ชิ้น' };
+        itemMap[it.SKU].qty += net;
+      });
+      const top3 = Object.values(itemMap).sort((a, b) => b.qty - a.qty).slice(0, 3);
+      document.getElementById('stats-top-items').innerHTML = top3.length
+        ? top3.map((it, i) => `
+            <div class="flex justify-between items-center gap-2 text-[11px]">
+              <span class="truncate text-slate-700"><b>${i + 1}.</b> ${escapeHtml(it.name)}</span>
+              <span class="shrink-0 font-extrabold text-emerald-700">${it.qty} ${escapeHtml(it.unit)}</span>
+            </div>`).join('')
+        : '<p class="text-[10px] text-slate-400">ยังไม่มีรายการเบิกวัสดุ</p>';
+    }
+
+    function renderHistoryList() {
+      const yearVal = document.getElementById('his-year-select')?.value || String(CURRENT_YEAR_BE);
+      renderAnnualStats(yearVal);
+
+      const village = document.getElementById('his-village-select')?.value || 'ALL';
+      const q = (document.getElementById('his-search')?.value || '').toLowerCase().trim();
+
+      const rows = state.requisitions.filter(r => {
+        if (yearVal !== 'ALL' && getReqYearBE(r) !== Number(yearVal)) return false;
+        if (village !== 'ALL' && !String(r.Location_Text || '').includes(village)) return false;
+        if (!q) return true;
+        const itemsTxt = state.reqItems.filter(it => it.Doc_No === r.Doc_No).map(i => i.Item_Name).join(' ');
+        return (`${r.Doc_No} ${r.Location_Text} ${r.Requester_Name} ${r.Work_Order} ${r.Budget_Code} ${itemsTxt}`).toLowerCase().includes(q);
+      });
+
+      document.getElementById('his-count-badge').textContent = rows.length;
+      document.getElementById('his-list').innerHTML = rows.map(r => {
+        const items = state.reqItems.filter(it => it.Doc_No === r.Doc_No);
+        const stColor = isReqCancelled(r)
+          ? 'bg-rose-50 text-rose-600'
+          : String(r.Status || '').toUpperCase() === 'PENDING_APPROVAL'
+            ? 'bg-amber-50 text-amber-700'
+            : 'bg-emerald-50 text-emerald-700';
+
+        return `
+          <div class="sw-card p-3.5 space-y-2 text-xs">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <p class="font-extrabold text-sm text-slate-800">${escapeHtml(r.Doc_No)}</p>
+                <p class="text-[11px] text-slate-500">${escapeHtml(r.Created_At)} · ${escapeHtml(r.Requester_Name || '-')}</p>
+              </div>
+              <span class="px-2.5 py-0.5 rounded-full font-bold text-[10px] ${stColor}">${escapeHtml(r.Status || 'เบิกสำเร็จ')}</span>
+            </div>
+            <p class="text-slate-700 font-semibold">📍 ${escapeHtml(r.Location_Text || '-')}</p>
+            ${r.Work_Order ? `<p class="text-[11px] text-sky-800">📞 ผู้แจ้ง: <b>${escapeHtml(r.Work_Order)}</b></p>` : ''}
+            <div class="bg-slate-50 rounded-xl p-2.5 space-y-1 border border-slate-100">
+              ${items.map(it => {
+                const issued = Number(it.Qty_Issued || 0);
+                const ret = Number(it.Qty_Returned_Good || 0) + Number(it.Qty_Returned_Scrap || 0);
+                const net = Math.max(0, issued - ret);
+                return `<div class="flex justify-between gap-2">
+                  <span class="truncate">${escapeHtml(it.Item_Name)}</span>
+                  <span class="shrink-0 font-semibold text-slate-700">เบิก ${issued}${ret > 0 ? ` · คืน ${ret} · <b class="text-emerald-700">ใช้ ${net}</b>` : ''} ${escapeHtml(it.Unit || '')}</span>
+                </div>`;
+              }).join('') || '<p class="text-slate-400">ไม่มีรายละเอียดรายการ</p>'}
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-1">
+              <button type="button" onclick="openPdfModal('${escapeJs(r.Doc_No)}')" class="sw-btn-add px-3 py-1.5 rounded-xl text-white font-bold">📄 ใบเบิก A4/PDF</button>
+              ${!isReqCancelled(r) ? `<button type="button" onclick="openAfterPhotoModal('${escapeJs(r.Doc_No)}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold">📷 แนบรูปซ่อมเสร็จ</button>` : ''}
+              ${r.Photo_After_Url ? `<a href="${escapeHtml(r.Photo_After_Url)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">🖼️ ดูรูปปิดงาน</a>` : ''}
+            </div>
+          </div>`;
+      }).join('') || '<div class="sw-card p-6 text-center text-xs text-slate-400 lg:col-span-2">ไม่พบประวัติการเบิกตามเงื่อนไข</div>';
+    }
+
+    function exportHistoryCsv() {
+      const yearVal = document.getElementById('his-year-select')?.value || 'ALL';
+      const list = yearVal === 'ALL' ? state.requisitions : state.requisitions.filter(r => getReqYearBE(r) === Number(yearVal));
+      const rows = ['ปี พ.ศ.,เลขที่ใบเบิก,วันที่,ผู้เบิก,สถานที่/จุดซ่อม,ผู้แจ้งซ่อม/เบอร์โทร,หมวดงาน,สถานะ,มูลค่า(บาท)'].concat(
+        list.map(r => [
+          getReqYearBE(r), r.Doc_No, r.Created_At, r.Requester_Name, r.Location_Text, r.Work_Order, r.Budget_Code, r.Status, Number(r.Material_Total_Baht || 0)
+        ].map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(','))
+      );
+      downloadCsv(rows.join('\n'), `PVC_History_DonTro_${yearVal}.csv`);
+      toast('📥 ส่งออกไฟล์ประวัติการเบิก CSV เรียบร้อย');
+    }
+
+    function exportAnnualStatsCsv() {
+      const active = state.requisitions.filter(r => !isReqCancelled(r));
+      const years = Array.from(new Set(active.map(r => getReqYearBE(r)))).sort((a, b) => b - a);
+      const rows = ['ปี พ.ศ.,จำนวนเคสซ่อมรวม,มูลค่าวัสดุรวม(บาท),ม.ค.,ก.พ.,มี.ค.,เม.ย.,พ.ค.,มิ.ย.,ก.ค.,ส.ค.,ก.ย.,ต.ค.,พ.ย.,ธ.ค.'];
+      years.forEach(y => {
+        const sub = active.filter(r => getReqYearBE(r) === y);
+        const mCounts = Array(12).fill(0);
+        sub.forEach(r => { mCounts[Math.min(11, Math.max(0, getReqMonth(r) - 1))] += 1; });
+        const cost = sub.reduce((s, r) => s + Number(r.Material_Total_Baht || 0), 0);
+        rows.push(`${y},${sub.length},${cost},${mCounts.join(',')}`);
+      });
+      downloadCsv(rows.join('\n'), 'PVC_Annual_Repair_Stats_DonTro.csv');
+      toast('📊 ส่งออกไฟล์สรุปสถิติการซ่อมรายปี CSV เรียบร้อย');
+    }
+
+    // =========================================================================
+    // 10. A4 PRINT / PDF MODAL & ATTACH AFTER PHOTO MODAL
+    // =========================================================================
+    function openPdfModal(docNo) {
+      const r = state.requisitions.find(x => x.Doc_No === docNo);
+      if (!r) return toast('ไม่พบข้อมูลใบเบิก ' + docNo, true);
+      const items = state.reqItems.filter(it => it.Doc_No === docNo);
+
+      const driveLink = document.getElementById('pdf-drive-link');
+      if (r.PDF_Url) {
+        driveLink.href = r.PDF_Url;
+        driveLink.classList.remove('hidden');
+      } else {
+        driveLink.classList.add('hidden');
+      }
+
+      const localSig = state.localSigCache[docNo] || '';
+      const localPhotos = state.localPhotoCache[docNo] || [];
+      const photos = localPhotos.length ? localPhotos : [r.Photo_After_Url, r.Photo_Before_Url].filter(Boolean);
+
+      let photoHtml = '';
+      if (photos.length >= 2) {
+        photoHtml = `
+          <div class="grid grid-cols-2 gap-3">
+            <div class="border border-slate-300 rounded-lg p-2 text-center space-y-1">
+              <p class="text-xs font-semibold text-slate-600">ภาพหลังซ่อมเสร็จ (รูปที่ 1)</p>
+              <img src="${escapeHtml(photos[0])}" class="w-full h-40 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 1" />
+            </div>
+            <div class="border border-slate-300 rounded-lg p-2 text-center space-y-1">
+              <p class="text-xs font-semibold text-slate-600">ภาพหลังซ่อมเสร็จ (รูปที่ 2)</p>
+              <img src="${escapeHtml(photos[1])}" class="w-full h-40 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 2" />
+            </div>
+          </div>`;
+      } else if (photos.length === 1) {
+        photoHtml = `
+          <div class="border border-slate-300 rounded-lg p-2 text-center space-y-1 max-w-md mx-auto">
+            <p class="text-xs font-semibold text-slate-600">ภาพถ่ายหลังซ่อมเสร็จ</p>
+            <img src="${escapeHtml(photos[0])}" class="w-full h-44 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ" />
+          </div>`;
+      } else {
+        photoHtml = `<div class="border border-dashed border-slate-300 rounded-lg p-4 text-center text-xs text-slate-400">(ยังไม่ได้แนบภาพถ่ายหลังซ่อมเสร็จ)</div>`;
+      }
+
+      document.getElementById('pdf-print-sheet').innerHTML = `
+        <div class="text-center border-b-2 border-slate-800 pb-3">
+          <p class="text-lg font-bold">ใบเบิกวัสดุและอุปกรณ์ประปา</p>
+          <p class="text-sm font-semibold text-slate-700">กองช่าง เทศบาลตำบลดอนตรอ อำเภอเฉลิมพระเกียรติ จังหวัดนครศรีธรรมราช</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-y-1.5 gap-x-4 text-xs sm:text-sm">
+          <p><b>เลขที่ใบเบิก:</b> ${escapeHtml(r.Doc_No)}</p>
+          <p><b>วันที่ / เวลา:</b> ${escapeHtml(r.Created_At || '-')}</p>
+          <p><b>ผู้ขอเบิก:</b> ${escapeHtml(r.Requester_Name || '-')}</p>
+          <p><b>หมวดงาน:</b> ${escapeHtml(r.Budget_Code || 'ซ่อมบำรุงปกติ')}</p>
+          <p class="col-span-2"><b>สถานที่ / จุดซ่อม:</b> ${escapeHtml(r.Location_Text || '-')}</p>
+          ${r.Work_Order ? `<p class="col-span-2"><b>ผู้แจ้งซ่อม / เบอร์โทร:</b> ${escapeHtml(r.Work_Order)}</p>` : ''}
+        </div>
+
+        <table class="w-full border-collapse border border-slate-400 text-xs sm:text-sm">
+          <thead class="bg-slate-100">
+            <tr>
+              <th class="border border-slate-400 px-2 py-1.5 w-10">ที่</th>
+              <th class="border border-slate-400 px-2 py-1.5 text-left">รายการวัสดุ / อุปกรณ์</th>
+              <th class="border border-slate-400 px-2 py-1.5 w-16">จำนวน</th>
+              <th class="border border-slate-400 px-2 py-1.5 w-16">หน่วย</th>
+              <th class="border border-slate-400 px-2 py-1.5 w-24 text-right">มูลค่า (บาท)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((it, i) => `
+              <tr>
+                <td class="border border-slate-400 px-2 py-1.5 text-center">${i + 1}</td>
+                <td class="border border-slate-400 px-2 py-1.5">${escapeHtml(it.Item_Name)}</td>
+                <td class="border border-slate-400 px-2 py-1.5 text-center font-semibold">${Number(it.Qty_Issued || 0)}</td>
+                <td class="border border-slate-400 px-2 py-1.5 text-center">${escapeHtml(it.Unit || '')}</td>
+                <td class="border border-slate-400 px-2 py-1.5 text-right">${(Number(it.Qty_Issued || 0) * Number(it.Unit_Cost || 0)).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+              </tr>
+            `).join('')}
+            <tr class="bg-slate-50 font-bold">
+              <td colspan="4" class="border border-slate-400 px-2 py-1.5 text-right">รวมมูลค่าทั้งสิ้น</td>
+              <td class="border border-slate-400 px-2 py-1.5 text-right">${Number(r.Material_Total_Baht || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="space-y-1.5">
+          <p class="text-xs sm:text-sm font-bold">ภาพถ่ายประกอบการซ่อมบำรุง</p>
+          ${photoHtml}
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 pt-5 text-center text-xs">
+          <div class="space-y-1">
+            ${localSig
+              ? `<img src="${localSig}" class="h-12 mx-auto object-contain" alt="ลายเซ็นผู้เบิก" />`
+              : `<div class="h-10"></div><p>ลงชื่อ......................................</p>`}
+            <p>( ${escapeHtml(r.Requester_Name || '......................................')} )</p>
+            <p class="font-semibold text-slate-700">ผู้ขอเบิก</p>
+          </div>
+          <div class="space-y-1">
+            <div class="h-10"></div>
+            <p>ลงชื่อ......................................</p>
+            <p>(......................................)</p>
+            <p class="font-semibold text-slate-700">ผู้จ่ายพัสดุ</p>
+          </div>
+          <div class="space-y-1">
+            <div class="h-10"></div>
+            <p>ลงชื่อ......................................</p>
+            <p>(......................................)</p>
+            <p class="font-semibold text-slate-700">ผู้อนุมัติ</p>
+          </div>
+        </div>
+      `;
+      document.getElementById('pdf-modal').classList.remove('hidden');
+    }
+
+    function openAfterPhotoModal(docNo) {
+      state.modalPhotoDocNo = docNo;
+      state.modalPhotoBase64 = '';
+      document.getElementById('ap-doc-no').textContent = docNo;
+      document.getElementById('ap-preview-wrap').classList.add('hidden');
+      document.getElementById('after-photo-modal').classList.remove('hidden');
+    }
+
+    async function handleModalAfterPhoto(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      setLoading('กำลังย่อภาพและประทับลายน้ำ...');
+      try {
+        const dataUrl = await compressAndWatermarkFile(file, `ปิดงาน ${state.modalPhotoDocNo}`);
+        state.modalPhotoBase64 = dataUrl;
+        document.getElementById('ap-preview-img').src = dataUrl;
+        document.getElementById('ap-preview-meta').textContent = 'พร้อมอัปโหลดเข้า Google Drive';
+        document.getElementById('ap-preview-wrap').classList.remove('hidden');
+      } catch (err) {
+        toast(err.message || 'ประมวลผลรูปภาพไม่สำเร็จ', true);
+      } finally { hideLoading(); }
+    }
+
+    function clearModalAfterPhoto() {
+      state.modalPhotoBase64 = '';
+      document.getElementById('ap-preview-wrap').classList.add('hidden');
+    }
+
+    async function submitModalAfterPhoto() {
+      if (!state.modalPhotoDocNo || !state.modalPhotoBase64) {
+        return toast('กรุณาถ่ายหรือเลือกรูปซ่อมเสร็จก่อน', true);
+      }
+      setLoading('กำลังอัปโหลดรูปซ่อมเสร็จเข้า Google Drive...');
+      try {
+        const res = await apiCall({
+          action: 'uploadAfterPhoto',
+          userId: state.userId,
+          docNo: state.modalPhotoDocNo,
+          photoAfterBase64: state.modalPhotoBase64
+        });
+        if (res.status !== 'success') throw new Error(res.message || 'อัปโหลดรูปไม่สำเร็จ');
+        if (!state.localPhotoCache[state.modalPhotoDocNo]) state.localPhotoCache[state.modalPhotoDocNo] = [];
+        state.localPhotoCache[state.modalPhotoDocNo].push(state.modalPhotoBase64);
+        closeModal('after-photo-modal');
+        toast('✅ อัปโหลดรูปซ่อมเสร็จเรียบร้อย');
+        await reloadAll(true);
+      } catch (err) {
+        toast(err.message || 'อัปโหลดรูปไม่สำเร็จ', true);
+      } finally { hideLoading(); }
+    }
+
+    function openPhotoZoom(title, src, openLink) {
+      document.getElementById('zoom-title').textContent = title || 'ภาพขยาย';
+      document.getElementById('zoom-img').src = src;
+      const a = document.getElementById('zoom-open-link');
+      if (openLink) {
+        a.href = openLink;
+        a.classList.remove('hidden');
+      } else {
+        a.classList.add('hidden');
+      }
+      document.getElementById('photo-zoom-modal').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 11. ADMIN PANEL (RECEIVE / LEDGER & VOID / DON TRO MAP / USERS / SETTINGS)
+    // =========================================================================
+    function openAdminModal() {
+      if (!state.user || state.user.Role !== 'Admin') return toast('เฉพาะผู้ดูแลระบบเท่านั้น', true);
+      document.getElementById('admin-modal').classList.remove('hidden');
+      switchAdminTab('receive');
+    }
+
+    function switchAdminTab(sub) {
+      document.querySelectorAll('.admin-sub').forEach(el => el.classList.add('hidden'));
+      ['receive', 'ledger', 'map', 'users'].forEach(k => {
+        const b = document.getElementById('atab-' + k);
+        if (!b) return;
+        b.className = k === sub
+          ? 'py-2 px-1 rounded-xl bg-sky-600 text-white'
+          : 'py-2 px-1 rounded-xl text-slate-600 hover:bg-slate-100';
+      });
+      document.getElementById('ap-' + sub)?.classList.remove('hidden');
+
+      if (sub === 'receive') renderAdminReceive();
+      else if (sub === 'ledger') renderAdminLedger();
+      else if (sub === 'map') requestAnimationFrame(renderAdminMap);
+      else if (sub === 'users') renderAdminUsers();
+    }
+
+    function renderAdminReceive() {
+      const sel = document.getElementById('rec-sku');
+      sel.innerHTML = state.inventory.map(i =>
+        `<option value="${escapeHtml(i.SKU)}">${escapeHtml(i.Item_Name)} (เหลือ ${Number(i.Current_Stock || 0)} ${escapeHtml(i.Base_Unit || '')})</option>`
+      ).join('');
+      updateReceivePreview();
+    }
+
+    function updateReceivePreview() {
+      const sku = document.getElementById('rec-sku')?.value;
+      const it = state.inventory.find(i => i.SKU === sku);
+      if (!it) return;
+      const qty = Math.max(0, Number(document.getElementById('rec-qty')?.value || 0));
+      const mode = document.getElementById('rec-unit-mode')?.value || 'base';
+      const conv = Math.max(1, Number(it.Conversion_Rate || 1));
+      const add = mode === 'purchase' ? qty * conv : qty;
+      const cur = Number(it.Current_Stock || 0);
+      document.getElementById('rec-preview').textContent = `เพิ่มเข้าคลัง +${add} ${it.Base_Unit || 'ชิ้น'} (ยอดใหม่จะเป็น ${cur + add} ${it.Base_Unit || 'ชิ้น'})`;
+    }
+
+    async function submitReceive() {
+      const sku = document.getElementById('rec-sku')?.value;
+      const qty = Number(document.getElementById('rec-qty')?.value || 0);
+      const unitMode = document.getElementById('rec-unit-mode')?.value || 'base';
+      const unitCost = document.getElementById('rec-cost')?.value.trim();
+      const poNumber = document.getElementById('rec-po')?.value.trim();
+      const note = document.getElementById('rec-note')?.value.trim();
+
+      if (!sku || qty <= 0) return toast('กรุณาเลือกอุปกรณ์และระบุจำนวนให้ถูกต้อง', true);
+      setLoading('กำลังบันทึกรับของเข้าคลัง...');
+      try {
+        const res = await apiCall({
+          action: 'receiveStock',
+          userId: state.userId,
+          sku,
+          qty,
+          unitMode,
+          unitCost: unitCost ? Number(unitCost) : '',
+          poNumber,
+          note
+        });
+        if (res.status !== 'success') throw new Error(res.message || 'รับของเข้าไม่สำเร็จ');
+        document.getElementById('rec-po').value = '';
+        document.getElementById('rec-note').value = '';
+        toast('✅ บันทึกรับของเข้าคลังเรียบร้อยแล้ว');
+        await reloadAll(true);
+        renderAdminReceive();
+      } catch (err) {
+        toast(err.message || 'รับของเข้าไม่สำเร็จ', true);
+      } finally { hideLoading(); }
+    }
+
+    function renderAdminLedger() {
+      const voidable = state.requisitions.filter(r => !isReqCancelled(r));
+      document.getElementById('void-doc').innerHTML = voidable.map(r =>
+        `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Requester_Name || '')} (${escapeHtml(r.Status || '')})</option>`
+      ).join('') || '<option value="">ไม่มีใบเบิกที่ยกเลิกได้</option>';
+
+      document.getElementById('ledger-list').innerHTML = state.ledger.slice(0, 120).map(l => {
+        const chg = Number(l.Qty_Base_Change || 0);
+        return `
+          <div class="py-2 flex justify-between items-center gap-2">
+            <div class="min-w-0">
+              <p class="font-bold text-slate-800 truncate">${escapeHtml(l.Item_Name || l.SKU)}</p>
+              <p class="text-[11px] text-slate-500">${escapeHtml(l.Timestamp)} · ${escapeHtml(l.Tx_Type)} · ${escapeHtml(l.Ref_Doc_No || '-')} · ${escapeHtml(l.Actor_Name || '')}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="font-extrabold ${chg >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${chg >= 0 ? '+' : ''}${chg}</p>
+              <p class="text-[10px] text-slate-400">คงเหลือ ${Number(l.Stock_After || 0)}</p>
+            </div>
+          </div>`;
+      }).join('') || '<p class="text-center text-slate-400 py-4">ยังไม่มีรายการเคลื่อนไหว</p>';
+    }
+
+    function requestVoidConfirm() {
+      const docNo = document.getElementById('void-doc')?.value;
+      const reason = document.getElementById('void-reason')?.value.trim();
+      if (!docNo || !reason) return toast('กรุณาเลือกใบเบิกและระบุเหตุผลที่ยกเลิก', true);
+      openConfirmDialog(
+        `ยืนยันยกเลิกใบเบิก ${docNo}`,
+        `ระบบจะเปลี่ยนสถานะเป็น VOIDED และคืนยอดวัสดุที่เบิกกลับเข้าสต็อก เหตุผล: "${reason}"`,
+        () => submitVoid(docNo, reason)
+      );
+    }
+
+    async function submitVoid(docNo, reason) {
+      setLoading('กำลังยกเลิกใบเบิกและคืนสต็อก...');
+      try {
+        const res = await apiCall({ action: 'voidRequisition', userId: state.userId, docNo, reason });
+        if (res.status !== 'success') throw new Error(res.message || 'ยกเลิกใบเบิกไม่สำเร็จ');
+        document.getElementById('void-reason').value = '';
+        toast(`✅ ยกเลิกใบเบิก ${docNo} และคืนสต็อกเรียบร้อย`);
+        await reloadAll(true);
+        renderAdminLedger();
+      } catch (err) {
+        toast(err.message || 'ยกเลิกใบเบิกไม่สำเร็จ', true);
+      } finally { hideLoading(); }
+    }
+
+    function exportLedgerCsv() {
+      const headers = ['Ledger_ID', 'Timestamp', 'Tx_Type', 'Ref_Doc_No', 'SKU', 'Item_Name', 'Qty_Change', 'Stock_After', 'Actor'];
+      const rows = [headers.join(',')].concat(state.ledger.map(l =>
+        [l.Ledger_ID, l.Timestamp, l.Tx_Type, l.Ref_Doc_No, l.SKU, l.Item_Name, l.Qty_Base_Change, l.Stock_After, l.Actor_Name]
+          .map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')
+      ));
+      downloadCsv(rows.join('\n'), 'PVC_Ledger_DonTro.csv');
+      toast('📥 ส่งออกบัญชีเคลื่อนไหวพัสดุ CSV เรียบร้อย');
+    }
+
+    // ---- แผนที่ Google Maps ล็อกเฉพาะเขตเทศบาลตำบลดอนตรอ ----
+    function loadLeafletOnce() {
+      if (window.L) return Promise.resolve();
+      if (leafletLoadPromise) return leafletLoadPromise;
+      leafletLoadPromise = new Promise((resolve, reject) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+        document.head.appendChild(link);
+
+        const sc = document.createElement('script');
+        sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        sc.onload = () => resolve();
+        sc.onerror = () => reject(new Error('โหลดไลบรารีแผนที่ไม่สำเร็จ'));
+        document.head.appendChild(sc);
+      });
+      return leafletLoadPromise;
+    }
+
+    async function getDonTroBoundaryGeoJson() {
+      const key = 'pvc_dontro_geojson_v1';
+      try {
+        const saved = JSON.parse(localStorage.getItem(key) || 'null');
+        if (saved && saved.type) return saved;
+      } catch (_) {}
+
+      const queries = [
+        'ตำบลดอนตรอ อำเภอเฉลิมพระเกียรติ นครศรีธรรมราช',
+        'Don Tro, Chaloem Phra Kiat, Nakhon Si Thammarat'
+      ];
+      for (const q of queries) {
+        try {
+          const url = `https://nominatim.openstreetmap.org/search?format=json&polygon_geojson=1&countrycodes=th&limit=1&q=${encodeURIComponent(q)}`;
+          const res = await fetch(url, { headers: { 'Accept-Language': 'th' } });
+          const data = await res.json();
+          if (data && data[0] && data[0].geojson && ['Polygon', 'MultiPolygon'].includes(data[0].geojson.type)) {
+            try { localStorage.setItem(key, JSON.stringify(data[0].geojson)); } catch (_) {}
+            return data[0].geojson;
+          }
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    function buildInverseMaskLatLngs(geojson) {
+      const worldRing = [[-90, -180], [-90, 180], [90, 180], [90, -180], [-90, -180]];
+      const holes = [];
+      const toLatLng = ring => ring.map(([lng, lat]) => [lat, lng]);
+      if (geojson.type === 'Polygon' && geojson.coordinates[0]) {
+        holes.push(toLatLng(geojson.coordinates[0]));
+      } else if (geojson.type === 'MultiPolygon') {
+        geojson.coordinates.forEach(poly => {
+          if (poly && poly[0]) holes.push(toLatLng(poly[0]));
+        });
+      }
+      return [worldRing, ...holes];
+    }
+
+    function resetAdminMap() {
+      if (state.leafletMap && state.dontroBounds) {
+        state.leafletMap.fitBounds(state.dontroBounds, { padding: [16, 16] });
+      }
+    }
+
+    async function renderAdminMap() {
+      setLoading('กำลังโหลดแผนที่เขตเทศบาลตำบลดอนตรอ...');
+      try {
+        await loadLeafletOnce();
+      } catch (err) {
+        hideLoading();
+        return toast(err.message || 'โหลดแผนที่ไม่สำเร็จ', true);
+      }
+
+      const geojson = await getDonTroBoundaryGeoJson();
+      hideLoading();
+
+      if (state.leafletMap) {
+        state.leafletMap.remove();
+        state.leafletMap = null;
+      }
+
+      const googleHybrid = L.tileLayer('https://{s}.google.com/vt/lyrs=y&hl=th&x={x}&y={y}&z={z}', {
+        maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], attribution: '© Google Maps'
+      });
+      const googleRoad = L.tileLayer('https://{s}.google.com/vt/lyrs=m&hl=th&x={x}&y={y}&z={z}', {
+        maxZoom: 20, subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], attribution: '© Google Maps'
+      });
+
+      const map = L.map('admin-leaflet-map', {
+        layers: [googleHybrid],
+        maxBoundsViscosity: 1.0,
+        bounceAtZoomLimits: true
+      });
+      state.leafletMap = map;
+
+      L.control.layers({
+        'ดาวเทียม + ถนน (Google)': googleHybrid,
+        'แผนที่ถนน (Google)': googleRoad
+      }, null, { position: 'topright' }).addTo(map);
+
+      let targetBounds;
+      if (geojson) {
+        L.polygon(buildInverseMaskLatLngs(geojson), {
+          stroke: false, fillColor: '#0f172a', fillOpacity: 0.5, interactive: false
+        }).addTo(map);
+        const boundaryLayer = L.geoJSON(geojson, {
+          style: { color: '#10b981', weight: 3, dashArray: '6, 4', fillOpacity: 0.03 }
+        }).addTo(map);
+        targetBounds = boundaryLayer.getBounds();
+      } else {
+        const worldRing = [[-90, -180], [-90, 180], [90, 180], [90, -180]];
+        L.polygon([worldRing, DONTRO_FALLBACK_POLY], {
+          stroke: false, fillColor: '#0f172a', fillOpacity: 0.5, interactive: false
+        }).addTo(map);
+        const boundary = L.polygon(DONTRO_FALLBACK_POLY, {
+          color: '#10b981', weight: 3, dashArray: '6, 4', fillOpacity: 0.04
+        }).addTo(map);
+        targetBounds = boundary.getBounds();
+      }
+
+      state.dontroBounds = targetBounds;
+      const lockedBounds = targetBounds.pad(0.06);
+      map.fitBounds(targetBounds, { padding: [16, 16] });
+      map.setMaxBounds(lockedBounds);
+
+      setTimeout(() => {
+        map.invalidateSize();
+        map.fitBounds(targetBounds, { padding: [16, 16] });
+        map.setMinZoom(Math.max(12, map.getBoundsZoom(lockedBounds)));
+      }, 220);
+
+      // หมุดสำนักงาน/คลังพัสดุ
+      const whLat = Number(state.config.WAREHOUSE_LAT);
+      const whLng = Number(state.config.WAREHOUSE_LNG);
+      if (whLat && whLng && lockedBounds.contains([whLat, whLng])) {
+        L.marker([whLat, whLng]).addTo(map)
+          .bindPopup(`🏢 <b>${escapeHtml(state.config.WAREHOUSE_NAME || 'คลังพัสดุ กองช่าง ทต.ดอนตรอ')}</b>`);
+      }
+
+      // หมุดจุดซ่อมในเขต
+      const points = state.requisitions.filter(r => {
+        const lat = Number(r.Job_Lat), lng = Number(r.Job_Lng);
+        return lat && lng && !isReqCancelled(r) && lockedBounds.contains([lat, lng]);
+      });
+      document.getElementById('map-count-text').textContent = `แสดง ${points.length} จุดซ่อมในเขตเทศบาลตำบลดอนตรอ`;
+
+      points.forEach(p => {
+        L.circleMarker([Number(p.Job_Lat), Number(p.Job_Lng)], {
+          radius: 8, color: '#ffffff', weight: 2, fillColor: '#ef4444', fillOpacity: 0.92
+        }).addTo(map).bindPopup(
+          `<div style="font-family:'Noto Sans Thai',sans-serif;font-size:12px;">
+            <b>${escapeHtml(p.Doc_No)}</b><br/>
+            ${escapeHtml(p.Location_Text || '')}<br/>
+            มูลค่า ${Number(p.Material_Total_Baht || 0).toLocaleString('th-TH')} บ.<br/>
+            <button type="button" onclick="openPdfModal('${escapeJs(p.Doc_No)}')" style="margin-top:5px;padding:4px 10px;border-radius:8px;background:#0284c7;color:#fff;font-weight:700;border:none;cursor:pointer;">📄 เปิดใบเบิก PDF</button>
+          </div>`
+        );
+      });
+    }
+
+    // ---- จัดการผู้ใช้งาน (พร้อมป้องกันลดสิทธิ์ตัวเอง) ----
+    function renderAdminUsers() {
+      document.getElementById('ap-users').innerHTML = state.users.map(u => {
+        const isSelf = u.Line_User_ID === state.userId;
+        const normalizedRole = u.Role === 'Admin' ? 'Admin' : 'ผู้ใช้งาน';
+        return `
+          <div class="sw-card p-3.5 ${u.Status === 'PENDING' ? 'border-l-4 border-l-amber-500' : ''} space-y-2 text-xs">
+            <div class="flex justify-between items-center gap-2">
+              <div class="min-w-0">
+                <p class="font-bold text-sm text-slate-800 truncate">${escapeHtml(u.Full_Name || '-')} ${isSelf ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">คุณ</span>' : ''}</p>
+                <p class="text-slate-500">${escapeHtml(u.Position || '-')} · ${escapeHtml(u.Phone || '-')}</p>
+              </div>
+              <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${u.Status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : u.Status === 'PENDING' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-600'}">${escapeHtml(u.Status)}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <select id="ur-${escapeHtml(u.Line_User_ID)}" ${isSelf ? 'disabled' : ''} class="sw-input px-2 py-1.5 text-xs ${isSelf ? 'bg-slate-100 text-slate-400' : ''}">
+                <option value="ผู้ใช้งาน" ${normalizedRole === 'ผู้ใช้งาน' ? 'selected' : ''}>ผู้ใช้งาน</option>
+                <option value="Admin" ${normalizedRole === 'Admin' ? 'selected' : ''}>Admin</option>
+              </select>
+              <select id="us-${escapeHtml(u.Line_User_ID)}" ${isSelf ? 'disabled' : ''} class="sw-input px-2 py-1.5 text-xs ${isSelf ? 'bg-slate-100 text-slate-400' : ''}">
+                <option value="ACTIVE" ${u.Status === 'ACTIVE' ? 'selected' : ''}>ACTIVE</option>
+                <option value="PENDING" ${u.Status === 'PENDING' ? 'selected' : ''}>PENDING</option>
+                <option value="INACTIVE" ${u.Status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option>
+              </select>
+              <button type="button" ${isSelf ? 'disabled' : ''} onclick="saveUserRole('${escapeJs(u.Line_User_ID)}')" class="rounded-xl font-bold text-white ${isSelf ? 'bg-slate-300 cursor-not-allowed' : 'sw-btn-add'}">${isSelf ? 'บัญชีคุณ' : 'บันทึก'}</button>
+            </div>
+          </div>`;
+      }).join('') || '<div class="sw-card p-5 text-center text-xs text-slate-400">ยังไม่มีข้อมูลผู้ใช้งาน</div>';
+    }
+
+    async function saveUserRole(targetUserId) {
+      if (targetUserId === state.userId) {
+        return toast('ไม่อนุญาตให้ลดสิทธิ์บัญชีแอดมินของตัวเอง (ใช้ปุ่มสลับมุมมองแทน)', true);
+      }
+      const role = document.getElementById('ur-' + targetUserId)?.value || 'ผู้ใช้งาน';
+      const status = document.getElementById('us-' + targetUserId)?.value || 'ACTIVE';
+      setLoading('กำลังอัปเดตสิทธิ์ผู้ใช้งาน...');
+      try {
+        const res = await apiCall({
+          action: 'updateUser',
+          userId: state.userId,
+          targetUserId,
+          role,
+          status
+        });
+        if (res.status !== 'success') throw new Error(res.message || 'อัปเดตสิทธิ์ไม่สำเร็จ');
+        toast('✅ อัปเดตสิทธิ์ผู้ใช้งานเรียบร้อยแล้ว');
+        await reloadAll(true);
+        renderAdminUsers();
+      } catch (err) {
+        toast(err.message || 'อัปเดตสิทธิ์ไม่สำเร็จ', true);
+      } finally { hideLoading(); }
+    }
+
+    // ---- ตั้งค่าระบบ (Settings Modal) ----
+    function openSettingsModal() {
+      if (!state.user || state.user.Role !== 'Admin') return toast('เฉพาะผู้ดูแลระบบเท่านั้น', true);
+      document.getElementById('cfg-SYSTEM_NAME').value = state.config.SYSTEM_NAME || 'คลังพัสดุ PVC';
+      document.getElementById('cfg-WAREHOUSE_NAME').value = state.config.WAREHOUSE_NAME || 'คลังพัสดุ กองช่าง ทต.ดอนตรอ';
+      document.getElementById('cfg-WAREHOUSE_LAT').value = state.config.WAREHOUSE_LAT || '8.188500';
+      document.getElementById('cfg-WAREHOUSE_LNG').value = state.config.WAREHOUSE_LNG || '100.051200';
+      document.getElementById('cfg-DRIVE_SHARING_MODE').value = state.config.DRIVE_SHARING_MODE || 'ANYONE_WITH_LINK';
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+
+    function fillDonTroOfficeCoords() {
+      document.getElementById('cfg-WAREHOUSE_LAT').value = '8.188500';
+      document.getElementById('cfg-WAREHOUSE_LNG').value = '100.051200';
+      toast('ใส่พิกัดสำนักงาน ทต.ดอนตรอแล้ว กดบันทึกการตั้งค่าเพื่อยืนยัน');
+    }
+
+    async function submitConfig() {
+      const updates = {
+        SYSTEM_NAME: document.getElementById('cfg-SYSTEM_NAME').value.trim(),
+        WAREHOUSE_NAME: document.getElementById('cfg-WAREHOUSE_NAME').value.trim(),
+        WAREHOUSE_LAT: document.getElementById('cfg-WAREHOUSE_LAT').value.trim(),
+        WAREHOUSE_LNG: document.getElementById('cfg-WAREHOUSE_LNG').value.trim(),
+        DRIVE_SHARING_MODE: document.getElementById('cfg-DRIVE_SHARING_MODE').value
+      };
+      setLoading('กำลังบันทึกการตั้งค่าระบบ...');
+      try {
+        const res = await apiCall({ action: 'updateConfig', userId: state.userId, updates });
+        if (res.status !== 'success') throw new Error(res.message || 'บันทึกการตั้งค่าไม่สำเร็จ');
+        closeModal('settings-modal');
+        toast('✅ บันทึกการตั้งค่าระบบเรียบร้อย');
+        await reloadAll(true);
+      } catch (err) {
+        toast(err.message || 'บันทึกการตั้งค่าไม่สำเร็จ', true);
+      } finally { hideLoading(); }
+    }
+  </script>
+</body>
+</html>
