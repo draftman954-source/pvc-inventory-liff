@@ -9,6 +9,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     /* =========================================================================
        1. SMART WATER THEME STYLES (กองช่าง เทศบาลตำบลดอนตรอ)
@@ -148,19 +150,34 @@
       transform: translateY(-1px);
     }
 
-    /* Print Styles for A4 Requisition Sheet */
+    /* Print Styles for Official A4 Requisition Sheet */
+    .official-dots {
+      display: inline-block;
+      border-bottom: 1px dotted #334155;
+      padding: 0 8px;
+      line-height: 1.35;
+    }
+    @page {
+      size: A4 portrait;
+      margin: 12mm 14mm;
+    }
     @media print {
       body * { visibility: hidden; }
       #pdf-print-sheet, #pdf-print-sheet * { visibility: visible; }
       #pdf-print-sheet {
-        position: fixed;
-        inset: 0;
+        position: absolute;
+        left: 0;
+        top: 0;
         width: 100%;
         margin: 0;
-        padding: 16px;
+        padding: 4px 6px;
         box-shadow: none !important;
         border: none !important;
         background: #ffffff !important;
+      }
+      .pdf-evidence-block {
+        break-inside: avoid;
+        page-break-inside: avoid;
       }
     }
   </style>
@@ -171,7 +188,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.4 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.5 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-white text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -200,12 +217,10 @@
         </div>
 
         <div class="flex items-center gap-1.5 shrink-0">
-          <!-- แสดงเฉพาะสิทธิ์ Admin -->
           <button id="btn-open-admin" type="button" onclick="openAdminModal()" class="hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-900 text-xs font-extrabold shadow-sm transition">
             <span>🔒 แอดมิน</span>
             <span id="admin-pending-dot" class="hidden w-2 h-2 rounded-full bg-rose-600"></span>
           </button>
-          <!-- แสดงเมื่อ Admin สลับมาดูในมุมมองผู้ใช้งานชั่วคราว -->
           <button id="btn-exit-user-view" type="button" onclick="toggleViewAsUser(false)" class="hidden inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/20 hover:bg-white/30 active:scale-95 border border-white/40 text-white text-xs font-bold shadow-sm transition">
             <span>🛡️ กลับโหมดแอดมิน</span>
           </button>
@@ -264,7 +279,6 @@
             <span id="w-selected-badge" class="px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 text-[11px] font-bold">พร้อมเลือก</span>
           </div>
 
-          <!-- Dropdown 1: หมวดหมู่วัสดุ + พิมพ์กรอง & สแกน QR -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label class="text-[11px] font-semibold text-slate-500">หมวดหมู่วัสดุ</label>
@@ -279,16 +293,13 @@
             </div>
           </div>
 
-          <!-- Dropdown 2: รายการอุปกรณ์ -->
           <div>
             <label class="text-[11px] font-semibold text-slate-500">รายการอุปกรณ์ (<span id="w-item-match-count">0</span> รายการ)</label>
             <select id="w-item-select" onchange="onWithdrawItemChange()" class="sw-input w-full mt-1 px-3 py-2.5 text-xs sm:text-sm font-semibold text-slate-800"></select>
           </div>
 
-          <!-- Selected Item Info -->
           <div id="w-item-info" class="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-medium flex flex-wrap items-center justify-between gap-2"></div>
 
-          <!-- Quantity & Add Button -->
           <div class="flex items-center gap-2 pt-0.5">
             <div class="inline-flex items-center border-2 border-slate-200 rounded-xl bg-slate-50 overflow-hidden shrink-0">
               <button type="button" onclick="stepQty(-1)" class="w-10 h-10 flex items-center justify-center text-slate-700 hover:bg-slate-200 font-extrabold text-base">−</button>
@@ -326,7 +337,6 @@
             </div>
           </div>
 
-          <!-- Row 1: หมู่ที่ + หมวดงาน -->
           <div class="grid grid-cols-2 gap-2.5">
             <div>
               <label class="text-[11px] font-semibold text-slate-500">หมู่ที่ / พื้นที่ตำบลดอนตรอ</label>
@@ -350,13 +360,11 @@
             </div>
           </div>
 
-          <!-- Row 2: รายละเอียดจุดซ่อม -->
           <div>
             <label class="text-[11px] font-semibold text-slate-500">รายละเอียดจุดซ่อม *</label>
             <input id="w-location" type="text" placeholder="ระบุซอย / หน้าบ้าน / จุดซ่อม..." class="sw-input w-full mt-1 px-3 py-2 text-xs sm:text-sm" />
           </div>
 
-          <!-- Row 3: ชื่อผู้แจ้งซ่อม + เบอร์โทรผู้แจ้ง -->
           <div class="grid grid-cols-2 gap-2.5">
             <div>
               <label class="text-[11px] font-semibold text-slate-500">ชื่อผู้แจ้งซ่อม</label>
@@ -368,7 +376,6 @@
             </div>
           </div>
 
-          <!-- Row 4: รูปถ่ายหลังซ่อมเสร็จ (แนบได้ 1–2 รูป) -->
           <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <p class="text-xs font-bold text-emerald-900">รูปถ่ายหลังซ่อมเสร็จ (แนบได้ 1–2 รูป แล้วแต่กรณี)</p>
@@ -389,7 +396,6 @@
             <div id="w-photo-slots" class="grid grid-cols-2 gap-2"></div>
           </div>
 
-          <!-- Row 5: Lightweight GPS Bar -->
           <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
               <span id="w-gps-dot" class="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0"></span>
@@ -621,14 +627,20 @@
   <div id="pdf-modal" class="fixed inset-0 z-[70] hidden bg-slate-900/75 backdrop-blur-[2px] overflow-y-auto p-3 sm:p-6">
     <div class="max-w-3xl mx-auto space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-lg">
-        <span class="text-xs sm:text-sm font-bold">📄 ใบเบิกวัสดุและอุปกรณ์ประปา (A4)</span>
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-xs sm:text-sm font-bold">📄 ใบเบิกวัสดุ (กองช่าง) — ขนาด A4</span>
+          <label class="inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-sky-200 cursor-pointer select-none">
+            <input id="pdf-include-evidence" type="checkbox" checked onchange="refreshPdfModal()" class="w-3.5 h-3.5 rounded text-emerald-500" />
+            <span>แนบรูปซ่อม & พิกัด GPS</span>
+          </label>
+        </div>
         <div class="flex flex-wrap items-center gap-2">
           <a id="pdf-drive-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">📁 เปิดไฟล์ Drive PDF</a>
           <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">🖨️ สั่งพิมพ์ / บันทึก PDF</button>
           <button type="button" onclick="closeModal('pdf-modal')" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">ปิด ✕</button>
         </div>
       </div>
-      <div id="pdf-print-sheet" class="bg-white rounded-xl shadow-2xl border border-slate-300 p-6 sm:p-9 text-slate-900 font-sarabun space-y-4"></div>
+      <div id="pdf-print-sheet" class="bg-white rounded-xl shadow-2xl border border-slate-300 p-6 sm:p-10 text-slate-900 font-sarabun space-y-4"></div>
     </div>
   </div>
 
@@ -710,7 +722,7 @@
           </div>
         </div>
 
-        <!-- Sub-tab 3: แผนที่ดอนตรอ (Google Maps ล็อกเขตตำบลดอนตรอ) -->
+        <!-- Sub-tab 3: แผนที่ดอนตรอ -->
         <div id="ap-map" class="admin-sub hidden sw-card p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -832,115 +844,87 @@
 
     const CURRENT_YEAR_BE = new Date().getFullYear() + 543;
     const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+    const THAI_MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+    const OFFICIAL_SIGNERS = {
+      issuerName: 'นายไพทูล มานพพันธ์',
+      issuerTitle: 'ผู้อำนวยการกองช่าง',
+      approverName: 'นางสาวษศิรินทร์ สุวรรณไชย',
+      approverTitle1: 'นักวิชาการพัสดุชำนาญการ รักษาราชการแทน',
+      approverTitle2: 'ผู้อำนวยการกองคลัง'
+    };
     const DONTRO_VILLAGES = ['หมู่ที่ 1', 'หมู่ที่ 2', 'หมู่ที่ 3', 'หมู่ที่ 4', 'หมู่ที่ 5'];
-    const DONTRO_FALLBACK_POLY = [
+    const DONTRO_POLYGON = [
       [8.2115, 100.0320], [8.2140, 100.0560], [8.2045, 100.0755],
       [8.1830, 100.0785], [8.1620, 100.0680], [8.1585, 100.0410],
       [8.1735, 100.0265], [8.1960, 100.0245]
     ];
+    const CACHE_KEY = 'pvc_dontro_cache_v25';
+    const LOGIN_LOOP_KEY = 'pvc_dontro_liff_login_ts';
 
     const state = {
-      userId: '',
-      displayName: '',
-      config: {},
+      profile: null,
       user: null,
+      isAdmin: false,
+      viewAsUser: false,
+      config: {},
       inventory: [],
       requisitions: [],
       reqItems: [],
       ledger: [],
       users: [],
-      cart: {},
-      afterPhotos: [],      // รูปหลังซ่อมเสร็จสูงสุด 2 รูป (Data URL / Base64)
-      gps: null,
       activeTab: 'withdraw',
-      viewAsUser: false,    // โหมดสลับมุมมองชั่วคราวสำหรับ Admin ดูหน้าจอแบบผู้ใช้งาน
+      cart: {},
+      afterPhotos: [],
+      gps: null,
       modalPhotoDocNo: '',
       modalPhotoBase64: '',
-      localSigCache: {},    // เก็บลายเซ็นใน session สำหรับพิมพ์ใบเบิก A4 ทันที
-      localPhotoCache: {},  // เก็บรูปซ่อมเสร็จ 1-2 รูปใน session สำหรับพิมพ์ใบเบิก A4 ทันที
-      leafletMap: null,
-      dontroBounds: null
+      currentPdfDocNo: '',
+      localSigCache: {},
+      localPhotoCache: {},
+      adminMap: null,
+      adminMapBounds: null,
+      confirmCallback: null
     };
 
     const sigPads = { withdraw: null, ret: null };
-    let itemFilterTimer = null;
-    let stockFilterTimer = null;
-    let leafletLoadPromise = null;
-    let loadingHelpTimer = null;
-    let appBootCompleted = false;
+    let loadingTimeoutId = null;
 
     // =========================================================================
-    // 2. CORE UI UTILITIES & API CLIENT (ประกาศไว้ด้านบนป้องกัน ReferenceError)
+    // 2. CORE UTILITIES (DECLARED FIRST TO PREVENT REFERENCE ERRORS)
     // =========================================================================
-    function setLoading(msg, subMsg) {
+    function setLoading(text, subText) {
       const el = document.getElementById('loading');
-      const txt = document.getElementById('loading-text');
-      const sub = document.getElementById('loading-sub');
-      const act = document.getElementById('loading-actions');
-      if (txt && msg) txt.textContent = msg;
-      if (sub && subMsg !== undefined) sub.textContent = subMsg;
-      if (act) act.classList.add('hidden');
-      if (el) el.classList.remove('hidden');
+      if (!el) return;
+      const txtEl = document.getElementById('loading-text');
+      const subEl = document.getElementById('loading-sub');
+      const actEl = document.getElementById('loading-actions');
+      if (txtEl && text) txtEl.textContent = text;
+      if (subEl && subText !== undefined) subEl.textContent = subText;
+      if (actEl) actEl.classList.add('hidden');
+      el.classList.remove('hidden');
 
-      // หากหมุนค้างเกิน 6 วินาที ให้แสดงปุ่มกู้คืนทันทีเพื่อไม่ให้ผู้ใช้ติดค้าง
-      clearTimeout(loadingHelpTimer);
-      loadingHelpTimer = setTimeout(() => {
-        const actionsEl = document.getElementById('loading-actions');
-        const subEl = document.getElementById('loading-sub');
-        if (actionsEl) actionsEl.classList.remove('hidden');
-        if (subEl) subEl.textContent = 'ใช้เวลานานกว่าปกติ — แตะปุ่มด้านล่างเพื่อลองใหม่';
-      }, 6000);
+      clearTimeout(loadingTimeoutId);
+      loadingTimeoutId = setTimeout(() => {
+        if (!el.classList.contains('hidden') && actEl) {
+          actEl.classList.remove('hidden');
+        }
+      }, 6500);
     }
 
     function hideLoading() {
-      clearTimeout(loadingHelpTimer);
+      clearTimeout(loadingTimeoutId);
       const el = document.getElementById('loading');
       if (el) el.classList.add('hidden');
     }
 
-    // ดักจับ Error ที่ไม่คาดคิดระหว่างเปิดหน้าเว็บ เพื่อไม่ให้ค้างอยู่หน้า Loading
-    window.addEventListener('error', (ev) => {
-      if (appBootCompleted) return;
-      hideLoading();
-      showGate(`
-        <div class="space-y-3 text-center">
-          <h2 class="font-bold text-base text-rose-700">พบข้อผิดพลาดระหว่างเปิดระบบ (v2.4)</h2>
-          <p class="text-xs text-slate-600 break-words">${escapeHtml(ev.message || 'Unknown script error')}</p>
-          <button type="button" onclick="window.location.reload()" class="sw-btn-add w-full py-2.5 rounded-xl text-white font-bold text-sm">🔄 โหลดหน้าใหม่</button>
-        </div>
-      `);
-    });
-
-    window.addEventListener('unhandledrejection', (ev) => {
-      if (appBootCompleted) return;
-      hideLoading();
-      const msg = ev.reason ? (ev.reason.message || String(ev.reason)) : 'Promise rejected';
-      showGate(`
-        <div class="space-y-3 text-center">
-          <h2 class="font-bold text-base text-rose-700">การเชื่อมต่อขัดข้อง (v2.4)</h2>
-          <p class="text-xs text-slate-600 break-words">${escapeHtml(msg)}</p>
-          <button type="button" onclick="window.location.reload()" class="sw-btn-add w-full py-2.5 rounded-xl text-white font-bold text-sm">🔄 ลองใหม่อีกครั้ง</button>
-        </div>
-      `);
-    });
-
-    function toast(msg, isErr = false) {
+    function toast(msg, isErr) {
       const t = document.getElementById('toast');
       if (!t) return;
-      t.textContent = String(msg || '');
-      t.className = `fixed top-4 left-1/2 -translate-x-1/2 z-[100] max-w-[92%] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold shadow-xl text-white text-center ${isErr ? 'bg-rose-600' : 'bg-slate-900'}`;
+      t.textContent = msg;
+      t.className = `fixed top-4 left-1/2 -translate-x-1/2 z-[100] max-w-[92%] px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold shadow-xl text-white text-center ${isErr ? 'bg-rose-600' : 'bg-emerald-600'}`;
       t.classList.remove('hidden');
       clearTimeout(t._timer);
-      t._timer = setTimeout(() => t.classList.add('hidden'), 3400);
-    }
-
-    function showGate(html) {
-      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
-      const gate = document.getElementById('screen-gate');
-      if (gate) {
-        gate.innerHTML = html;
-        gate.classList.remove('hidden');
-      }
+      t._timer = setTimeout(() => t.classList.add('hidden'), 3500);
     }
 
     function closeModal(id) {
@@ -949,12 +933,13 @@
     }
 
     function openConfirmDialog(title, message, onConfirm) {
-      document.getElementById('confirm-title').textContent = title;
-      document.getElementById('confirm-message').textContent = message;
+      document.getElementById('confirm-title').textContent = title || 'ยืนยันการทำรายการ';
+      document.getElementById('confirm-message').textContent = message || '';
+      state.confirmCallback = onConfirm;
       const okBtn = document.getElementById('confirm-ok-btn');
       okBtn.onclick = () => {
         closeModal('confirm-modal');
-        if (typeof onConfirm === 'function') onConfirm();
+        if (typeof state.confirmCallback === 'function') state.confirmCallback();
       };
       document.getElementById('confirm-modal').classList.remove('hidden');
     }
@@ -977,84 +962,82 @@
         .replace(/\r/g, '');
     }
 
-    function copyText(text) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = String(text || '');
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        toast('คัดลอกข้อความเรียบร้อยแล้ว');
-      } catch (_) {
-        toast('ไม่สามารถคัดลอกข้อความได้', true);
-      }
-    }
-
     function downloadCsv(content, filename) {
-      try {
-        const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 1500);
-      } catch (err) {
-        toast('ส่งออกไฟล์ไม่สำเร็จ: ' + (err.message || err), true);
-      }
+      const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    async function apiCall(payload) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 35000);
-      try {
-        const res = await fetch(APP_CONFIG.GAS_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload),
-          signal: controller.signal
-        });
-        const text = await res.text();
-        let json;
-        try {
-          json = JSON.parse(text);
-        } catch (_) {
-          throw new Error('เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
-        }
-        return json;
-      } catch (err) {
-        if (err.name === 'AbortError') {
-          throw new Error('การเชื่อมต่อฐานข้อมูลนานเกินกำหนด กรุณาลองใหม่');
-        }
-        throw err;
-      } finally {
-        clearTimeout(timer);
-      }
+    function toDisplayableImageUrl(url) {
+      const raw = String(url || '').trim();
+      if (!raw) return '';
+      if (raw.startsWith('data:image/')) return raw;
+      const m1 = raw.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      if (m1) return `https://drive.google.com/thumbnail?id=${m1[1]}&sz=w1200`;
+      const m2 = raw.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (m2) return `https://drive.google.com/thumbnail?id=${m2[1]}&sz=w1200`;
+      return raw;
     }
+
+    async function apiCall(action, payload = {}) {
+      const body = Object.assign({
+        action,
+        lineUserId: state.profile ? state.profile.userId : ''
+      }, payload);
+
+      const res = await fetch(APP_CONFIG.GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(body)
+      });
+
+      const text = await res.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        throw new Error('เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
+      }
+      if (data && data.ok === false) {
+        throw new Error(data.error || data.message || 'เกิดข้อผิดพลาดจากเซิร์ฟเวอร์');
+      }
+      return data;
+    }
+
+    // Global Safety Nets
+    window.addEventListener('error', (ev) => {
+      console.error('Global Error:', ev.error || ev.message);
+      hideLoading();
+    });
+    window.addEventListener('unhandledrejection', (ev) => {
+      console.error('Unhandled Rejection:', ev.reason);
+      hideLoading();
+    });
 
     // =========================================================================
-    // 3. SIGNATURE PAD CONTROLLER (POINTER EVENTS + DPR + RESIZE SAFE)
+    // 3. SIGNATURE PAD CONTROLLER (POINTER EVENTS + DPR + RESIZE PERSISTENCE)
     // =========================================================================
     class SignaturePadController {
       constructor(canvasId, boxId, badgeId) {
         this.canvas = document.getElementById(canvasId);
         this.box = document.getElementById(boxId);
         this.badge = document.getElementById(badgeId);
-        this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
+        if (!this.canvas) return;
+        this.ctx = this.canvas.getContext('2d');
         this.drawing = false;
         this.hasInk = false;
         this.lastX = 0;
         this.lastY = 0;
         this.savedDataUrl = '';
-        if (this.canvas && this.ctx) {
-          this.bindEvents();
-          this.resize(false);
-        }
+
+        this.bindEvents();
+        this.resize(false);
       }
 
       bindEvents() {
@@ -1097,12 +1080,13 @@
           try { this.canvas.releasePointerCapture(e.pointerId); } catch (_) {}
           this.savedDataUrl = this.canvas.toDataURL('image/png');
         };
+
         this.canvas.addEventListener('pointerup', stop);
         this.canvas.addEventListener('pointercancel', stop);
       }
 
       resize(restoreInk = true) {
-        if (!this.canvas || !this.ctx) return;
+        if (!this.canvas) return;
         const rect = this.canvas.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         if (restoreInk && this.hasInk && !this.savedDataUrl) {
@@ -1128,15 +1112,18 @@
         this.hasInk = val;
         if (this.box) this.box.classList.toggle('signed', val);
         if (this.badge) {
-          this.badge.textContent = val ? 'ลงชื่อแล้ว ✓' : 'ยังไม่ลงชื่อ';
-          this.badge.className = val
-            ? 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700'
-            : 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800';
+          if (val) {
+            this.badge.textContent = 'ลงชื่อแล้ว ✓';
+            this.badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700';
+          } else {
+            this.badge.textContent = 'ยังไม่ลงชื่อ';
+            this.badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800';
+          }
         }
       }
 
       clear() {
-        if (!this.canvas || !this.ctx) return;
+        if (!this.canvas) return;
         const rect = this.canvas.getBoundingClientRect();
         this.ctx.clearRect(0, 0, rect.width || this.canvas.width, rect.height || this.canvas.height);
         this.savedDataUrl = '';
@@ -1144,430 +1131,348 @@
       }
 
       toDataURL() {
-        return this.hasInk ? (this.savedDataUrl || this.canvas.toDataURL('image/png')) : '';
+        if (!this.hasInk || !this.canvas) return '';
+        return this.savedDataUrl || this.canvas.toDataURL('image/png');
       }
     }
 
     // =========================================================================
-    // 4. STARTUP, LIFF AUTH (ANTI-LOOP) & FAST CACHE RELOAD
+    // 4. LIFF AUTHENTICATION & BOOTSTRAP (ANTI-LOOP PROTECTED)
     // =========================================================================
-    function getCleanLiffRedirectUri() {
+    function getCleanRedirectUri() {
       try {
         const u = new URL(window.location.href);
-        const keep = new URLSearchParams();
-        ['tab', 'sku'].forEach(k => {
-          if (u.searchParams.get(k)) keep.set(k, u.searchParams.get(k));
-        });
-        const qs = keep.toString();
-        return u.origin + u.pathname + (qs ? '?' + qs : '');
+        ['code', 'state', 'liffClientId', 'liffRedirectUri', 'error', 'error_description'].forEach(k => u.searchParams.delete(k));
+        return u.origin + u.pathname;
       } catch (_) {
         return window.location.origin + window.location.pathname;
       }
     }
 
-    function triggerManualLiffLogin() {
-      try { sessionStorage.removeItem('pvc_liff_login_ts'); } catch (_) {}
-      setLoading('กำลังเปิดหน้าเข้าสู่ระบบ LINE...');
+    function startManualLiffLogin() {
       try {
-        liff.login({ redirectUri: getCleanLiffRedirectUri() });
+        sessionStorage.setItem(LOGIN_LOOP_KEY, String(Date.now()));
+        if (typeof liff !== 'undefined') {
+          liff.login({ redirectUri: getCleanRedirectUri() });
+        } else {
+          window.location.reload();
+        }
       } catch (err) {
-        hideLoading();
-        toast(err.message || 'เปิดหน้าล็อกอินไม่สำเร็จ', true);
+        toast('ไม่สามารถเริ่มเข้าสู่ระบบ LINE ได้: ' + err.message, true);
       }
     }
 
     function forceLiffRelogin() {
-      try { sessionStorage.removeItem('pvc_liff_login_ts'); } catch (_) {}
       try {
-        if (typeof liff !== 'undefined' && liff.isLoggedIn()) liff.logout();
-      } catch (_) {}
-      triggerManualLiffLogin();
-    }
-
-    function renderLiffLoginGate(reasonText) {
-      appBootCompleted = true;
-      hideLoading();
-      document.getElementById('kpi-bar').classList.add('hidden');
-      document.getElementById('bottom-nav').classList.add('hidden');
-      document.getElementById('hdr-user').textContent = 'กองช่าง เทศบาลตำบลดอนตรอ · รอเข้าสู่ระบบ LINE';
-      const liffUrl = `https://liff.line.me/${APP_CONFIG.LIFF_ID}`;
-      showGate(`
-        <div class="space-y-3 text-center">
-          <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl">🔐</div>
-          <h2 class="font-bold text-base text-slate-800">เข้าสู่ระบบด้วย LINE</h2>
-          <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(reasonText || 'กรุณากดปุ่มด้านล่างเพื่อยืนยันตัวตนด้วยบัญชี LINE ก่อนใช้งานระบบคลังพัสดุ')}</p>
-          <button type="button" onclick="triggerManualLiffLogin()" class="sw-btn-confirm w-full py-3 rounded-xl text-white font-bold text-sm">
-            เข้าสู่ระบบด้วย LINE
-          </button>
-          <a href="${escapeHtml(liffUrl)}" target="_top" class="block w-full py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-xs">
-            📱 เปิดผ่านแอป LINE (LIFF)
-          </a>
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-left text-slate-500 space-y-1">
-            <p class="font-bold text-slate-700">หากเปิดในกรอบ Preview จะล็อกอิน LINE ไม่ได้:</p>
-            <p>• กรุณานำโค้ดไปวางบน GitHub Pages แล้วเปิดจากลิงก์ <b>${escapeHtml(liffUrl)}</b> ในแอป LINE โดยตรงครับ</p>
-          </div>
-        </div>
-      `);
-    }
-
-    async function getLineUserIdentity() {
-      // 1) ลองอ่านจาก ID Token ก่อน (เร็วทันที ไม่ต้องยิงเครือข่ายเพิ่ม)
-      try {
-        if (typeof liff.getDecodedIDToken === 'function') {
-          const decoded = liff.getDecodedIDToken();
-          if (decoded && decoded.sub) {
-            return { userId: decoded.sub, displayName: decoded.name || '' };
-          }
+        sessionStorage.removeItem(LOGIN_LOOP_KEY);
+        localStorage.removeItem(CACHE_KEY);
+        if (typeof liff !== 'undefined' && liff.isLoggedIn && liff.isLoggedIn()) {
+          liff.logout();
         }
       } catch (_) {}
+      window.location.href = getCleanRedirectUri();
+    }
 
-      // 2) หากไม่มี ID Token ให้อ่านจาก liff.getProfile() พร้อมตัวตัดเวลา 8 วินาที
-      const profile = await Promise.race([
-        liff.getProfile(),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('อ่านโปรไฟล์ LINE นานเกินกำหนด (Timeout)')), 8000))
+    function withTimeout(promise, ms, label) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error(label || 'หมดเวลาการเชื่อมต่อ')), ms))
       ]);
-      return { userId: profile.userId, displayName: profile.displayName || '' };
+    }
+
+    function showGate(type, extraMsg) {
+      hideLoading();
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById('bottom-nav')?.classList.add('hidden');
+      document.getElementById('kpi-bar')?.classList.add('hidden');
+      const gate = document.getElementById('screen-gate');
+      gate.classList.remove('hidden');
+
+      if (type === 'login') {
+        gate.innerHTML = `
+          <div class="text-center space-y-3 py-2">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-2xl">🔐</div>
+            <h2 class="font-extrabold text-base text-slate-800">เข้าสู่ระบบคลังพัสดุ PVC</h2>
+            <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(extraMsg || 'กรุณาเข้าสู่ระบบด้วยบัญชี LINE เพื่อใช้งานระบบเบิก–คืนอุปกรณ์ประปา กองช่าง เทศบาลตำบลดอนตรอ')}</p>
+            <button type="button" onclick="startManualLiffLogin()" class="sw-btn-confirm w-full py-3 rounded-2xl text-white font-bold text-sm">เข้าสู่ระบบด้วย LINE</button>
+            <a href="https://liff.line.me/${APP_CONFIG.LIFF_ID}" class="block text-xs font-semibold text-sky-700 underline pt-1">เปิดผ่านลิงก์ LIFF โดยตรง</a>
+          </div>`;
+      } else if (type === 'register') {
+        const displayName = state.profile ? state.profile.displayName : '';
+        gate.innerHTML = `
+          <div class="space-y-3">
+            <div class="text-center space-y-1">
+              <div class="w-12 h-12 mx-auto rounded-2xl bg-sky-100 text-sky-700 flex items-center justify-center text-xl">📝</div>
+              <h2 class="font-extrabold text-base text-slate-800">ลงทะเบียนเจ้าหน้าที่ใช้งานครั้งแรก</h2>
+              <p class="text-xs text-slate-500">LINE: <b>${escapeHtml(displayName || '-')}</b></p>
+            </div>
+            <div class="space-y-2.5 text-xs">
+              <div>
+                <label class="font-semibold text-slate-600">ชื่อ–นามสกุลจริง *</label>
+                <input id="reg-fullname" type="text" placeholder="เช่น นายหัตถพล พลไชย" class="sw-input w-full mt-1 px-3 py-2.5 text-sm" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">ตำแหน่ง *</label>
+                <input id="reg-position" type="text" value="พนักงานผลิตน้ำประปา" placeholder="เช่น พนักงานผลิตน้ำประปา / นายช่างโยธา" class="sw-input w-full mt-1 px-3 py-2.5 text-sm" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600">เบอร์โทรศัพท์ *</label>
+                <input id="reg-phone" type="tel" placeholder="เช่น 081-234-5678" class="sw-input w-full mt-1 px-3 py-2.5 text-sm" />
+              </div>
+            </div>
+            <button type="button" onclick="submitRegister()" class="sw-btn-add w-full py-3 rounded-2xl text-white font-bold text-sm">ส่งคำขอลงทะเบียน</button>
+          </div>`;
+      } else if (type === 'pending') {
+        gate.innerHTML = `
+          <div class="text-center space-y-3 py-3">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl">⏳</div>
+            <h2 class="font-extrabold text-base text-slate-800">รอผู้ดูแลระบบอนุมัติสิทธิ์</h2>
+            <p class="text-xs text-slate-600 leading-relaxed">ส่งคำขอลงทะเบียนของ <b>${escapeHtml(state.user?.Full_Name || state.profile?.displayName || '')}</b> เรียบร้อยแล้ว กรุณาแจ้งแอดมินกองช่างเพื่อเปิดสิทธิ์ใช้งาน</p>
+            <button type="button" onclick="reloadAll(true)" class="sw-btn-add w-full py-2.5 rounded-2xl text-white font-bold text-sm">🔄 ตรวจสอบสถานะอีกครั้ง</button>
+          </div>`;
+      } else if (type === 'inactive') {
+        gate.innerHTML = `
+          <div class="text-center space-y-3 py-3">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center text-2xl">⛔</div>
+            <h2 class="font-extrabold text-base text-slate-800">บัญชีถูกระงับการใช้งาน</h2>
+            <p class="text-xs text-slate-600">กรุณาติดต่อผู้ดูแลระบบกองช่าง เทศบาลตำบลดอนตรอ</p>
+          </div>`;
+      } else {
+        gate.innerHTML = `
+          <div class="text-center space-y-3 py-3">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center text-2xl">⚠️</div>
+            <h2 class="font-extrabold text-base text-slate-800">ไม่สามารถเชื่อมต่อระบบได้</h2>
+            <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(extraMsg || 'กรุณาตรวจสอบสัญญาณอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง')}</p>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button type="button" onclick="window.location.reload()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">🔄 โหลดใหม่</button>
+              <button type="button" onclick="startManualLiffLogin()" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">🔐 ล็อกอิน LINE</button>
+            </div>
+          </div>`;
+      }
+    }
+
+    async function submitRegister() {
+      const fullName = document.getElementById('reg-fullname').value.trim();
+      const position = document.getElementById('reg-position').value.trim();
+      const phone = document.getElementById('reg-phone').value.trim();
+      if (!fullName || !position || !phone) return toast('กรุณากรอกข้อมูลให้ครบทุกช่อง', true);
+
+      setLoading('กำลังส่งคำขอลงทะเบียน...', 'บันทึกข้อมูลเข้าฐานข้อมูล Google Sheets');
+      try {
+        await apiCall('registerUser', {
+          displayName: state.profile ? state.profile.displayName : '',
+          fullName,
+          position,
+          phone
+        });
+        toast('ส่งคำขอลงทะเบียนแล้ว');
+        await reloadAll(true);
+      } catch (err) {
+        hideLoading();
+        toast(err.message, true);
+      }
     }
 
     async function bootApp() {
       try {
-        sigPads.withdraw = new SignaturePadController('w-sig-canvas', 'w-sig-box', 'w-sig-badge');
-        sigPads.ret = new SignaturePadController('r-sig-canvas', 'r-sig-box', 'r-sig-badge');
-        window.addEventListener('resize', () => {
-          sigPads.withdraw && sigPads.withdraw.resize(true);
-          sigPads.ret && sigPads.ret.resize(true);
-        });
-      } catch (_) {}
+        setLoading('1/3 กำลังเชื่อมต่อ LINE LIFF...', 'เวอร์ชัน v2.5 · กรุณารอสักครู่');
 
-      try {
-        setLoading('1/3 กำลังตรวจสอบ LINE LIFF SDK...', 'เวอร์ชัน v2.4');
         if (typeof liff === 'undefined') {
-          throw new Error('โหลด LINE LIFF SDK ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
-        }
-
-        // หากเปิดอยู่ในกรอบ iframe (เช่น หน้า Preview) ให้หยุดไม่วนลูปล็อกอิน
-        let isInIframe = false;
-        try { isInIframe = window.self !== window.top; } catch (_) { isInIframe = true; }
-        if (isInIframe) {
-          renderLiffLoginGate('ตรวจพบว่าเปิดอยู่ในกรอบ Preview (iframe) ซึ่ง LINE ไม่อนุญาตให้ล็อกอินอัตโนมัติ กรุณาเปิดผ่านแอป LINE หรือหน้า GitHub Pages โดยตรง');
+          showGate('error', 'ไม่สามารถโหลด LINE LIFF SDK ได้ กรุณาเปิดผ่านแอป LINE หรือเบราว์เซอร์ที่เชื่อมต่ออินเทอร์เน็ต');
           return;
         }
 
-        setLoading('2/3 กำลังเชื่อมต่อ LINE LIFF...', `LIFF ID: ${APP_CONFIG.LIFF_ID}`);
-        await Promise.race([
-          liff.init({ liffId: APP_CONFIG.LIFF_ID }),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('เชื่อมต่อ LINE LIFF นานเกินกำหนด (Timeout 10 วินาที)')), 10000))
-        ]);
-
-        const urlParams = new URLSearchParams(window.location.search);
-        const oauthError = urlParams.get('error_description') || urlParams.get('error');
+        await withTimeout(liff.init({ liffId: APP_CONFIG.LIFF_ID }), 10000, 'เชื่อมต่อ LINE LIFF ช้าเกินกำหนด');
 
         if (!liff.isLoggedIn()) {
-          let lastAttempt = 0;
-          try { lastAttempt = Number(sessionStorage.getItem('pvc_liff_login_ts') || '0'); } catch (_) {}
-          const recentlyTried = lastAttempt > 0 && (Date.now() - lastAttempt) < 15000;
+          const inClient = liff.isInClient && liff.isInClient();
+          const lastLoginTs = Number(sessionStorage.getItem(LOGIN_LOOP_KEY) || 0);
+          const recentlyTried = (Date.now() - lastLoginTs) < 20000;
+          const hasOAuthParams = /[?&](code|state|error)=/.test(window.location.search);
 
-          if (oauthError || recentlyTried) {
-            renderLiffLoginGate(oauthError
-              ? `LINE แจ้งข้อผิดพลาด: ${oauthError}`
-              : 'ไม่สามารถเข้าสู่ระบบ LINE อัตโนมัติได้ กรุณากดปุ่มด้านล่างหรือเปิดผ่านแอป LINE โดยตรง');
+          if (inClient && !recentlyTried && !hasOAuthParams) {
+            sessionStorage.setItem(LOGIN_LOOP_KEY, String(Date.now()));
+            liff.login({ redirectUri: getCleanRedirectUri() });
             return;
           }
-
-          setLoading('กำลังพาไปหน้าเข้าสู่ระบบ LINE...', 'หากไม่เปลี่ยนหน้าใน 5 วินาที ให้แตะปุ่มด้านล่าง');
-          try { sessionStorage.setItem('pvc_liff_login_ts', String(Date.now())); } catch (_) {}
-          liff.login({ redirectUri: getCleanLiffRedirectUri() });
+          showGate('login', 'กรุณากดปุ่มด้านล่างเพื่อเข้าสู่ระบบด้วยบัญชี LINE ของท่าน');
           return;
         }
 
-        // ล็อกอินผ่านแล้ว -> ล้างตัวนับลูปและล้างพารามิเตอร์ OAuth
-        try { sessionStorage.removeItem('pvc_liff_login_ts'); } catch (_) {}
-        if (urlParams.has('code') || urlParams.has('state') || urlParams.has('liffClientId')) {
-          try { window.history.replaceState({}, document.title, getCleanLiffRedirectUri()); } catch (_) {}
-        }
+        sessionStorage.removeItem(LOGIN_LOOP_KEY);
 
-        setLoading('3/3 กำลังอ่านข้อมูลบัญชี LINE...', 'กำลังตรวจสอบสิทธิ์ผู้ใช้งาน');
-        let identity;
+        setLoading('2/3 กำลังอ่านข้อมูลบัญชี LINE...', 'เวอร์ชัน v2.5');
+        let profile = null;
         try {
-          identity = await getLineUserIdentity();
-        } catch (profErr) {
-          appBootCompleted = true;
-          hideLoading();
-          showGate(`
-            <div class="space-y-3 text-center">
-              <h2 class="font-bold text-base text-amber-700">ไม่สามารถอ่านข้อมูลบัญชี LINE ได้</h2>
-              <p class="text-xs text-slate-600">${escapeHtml(profErr.message || profErr)}</p>
-              <button type="button" onclick="forceLiffRelogin()" class="sw-btn-confirm w-full py-2.5 rounded-xl text-white font-bold text-sm">เข้าสู่ระบบ LINE ใหม่อีกครั้ง</button>
-            </div>
-          `);
-          return;
-        }
-
-        state.userId = identity.userId;
-        state.displayName = identity.displayName || '';
-        loadDraftCart();
-        renderAfterPhotoSlots();
-        appBootCompleted = true;
-        await reloadAll(false);
-      } catch (err) {
-        appBootCompleted = true;
-        hideLoading();
-        showGate(`
-          <div class="space-y-3 text-center">
-            <h2 class="font-bold text-base text-rose-700">เชื่อมต่อ LINE LIFF ไม่สำเร็จ (v2.4)</h2>
-            <p class="text-xs text-slate-600">${escapeHtml(err.message || err)}</p>
-            <div class="grid grid-cols-2 gap-2">
-              <button type="button" onclick="window.location.reload()" class="sw-btn-add py-2.5 rounded-xl text-white font-bold text-xs">🔄 ลองเชื่อมต่อใหม่</button>
-              <button type="button" onclick="forceLiffRelogin()" class="sw-btn-confirm py-2.5 rounded-xl text-white font-bold text-xs">🔐 ล็อกอิน LINE ใหม่</button>
-            </div>
-          </div>
-        `);
-      }
-    }
-
-    if (document.readyState === 'loading') {
-      window.addEventListener('DOMContentLoaded', bootApp);
-    } else {
-      bootApp();
-    }
-
-    async function reloadAll(forceSpinner = false) {
-      if (!state.userId) {
-        toast('กรุณาเข้าสู่ระบบด้วย LINE ก่อนโหลดข้อมูล', true);
-        return;
-      }
-
-      const cacheKey = 'pvc_prod_cache_v4_' + state.userId;
-      let usedCache = false;
-
-      if (!forceSpinner) {
-        try {
-          const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-          if (cached && cached.user && cached.inventory) {
-            applyInitPayload(cached, true, false);
-            usedCache = true;
-            hideLoading();
-            document.getElementById('hdr-user').textContent = `${cached.user.Full_Name} · กำลังอัปเดตยอดล่าสุด...`;
+          profile = await withTimeout(liff.getProfile(), 6000, 'อ่านโปรไฟล์ LINE ช้าเกินกำหนด');
+        } catch (_) {
+          const decoded = (liff.getDecodedIDToken && liff.getDecodedIDToken()) || null;
+          if (decoded && decoded.sub) {
+            profile = { userId: decoded.sub, displayName: decoded.name || 'ผู้ใช้งาน LINE', pictureUrl: decoded.picture || '' };
+          } else {
+            throw new Error('ไม่สามารถอ่านโปรไฟล์ LINE ได้ กรุณาปิดแล้วเปิดใหม่ผ่านแอป LINE');
           }
-        } catch (_) {}
-      }
-
-      const refIcon = document.getElementById('refresh-icon');
-      if (refIcon) refIcon.classList.add('animate-spin');
-      if (!usedCache) setLoading('กำลังโหลดข้อมูลคลังพัสดุ ทต.ดอนตรอ...');
-
-      try {
-        const res = await apiCall({ action: 'init', userId: state.userId });
-        if (res.status !== 'success') throw new Error(res.message || 'โหลดข้อมูลไม่สำเร็จ');
-        if (res.user && res.user.Status === 'ACTIVE') {
-          try { localStorage.setItem(cacheKey, JSON.stringify(res)); } catch (_) {}
         }
-        applyInitPayload(res, false, usedCache);
-      } catch (err) {
-        toast(err.message || 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ กรุณาลองใหม่', true);
-      } finally {
-        if (refIcon) refIcon.classList.remove('animate-spin');
-        hideLoading();
-      }
-    }
+        state.profile = profile;
 
-    function applyInitPayload(res, isCache, alreadyRendered) {
-      state.config = res.config || {};
-      state.user = res.user || null;
-      document.getElementById('hdr-title').textContent = state.config.SYSTEM_NAME || 'คลังพัสดุ PVC';
+        // แสดงข้อมูลแคชทันทีถ้ามี เพื่อให้เปิดแอปเร็ว
+        const cached = loadCache(profile.userId);
+        if (cached && cached.user && cached.user.Status === 'ACTIVE') {
+          applyBootstrapData(cached);
+          hideLoading();
+          reloadAll(false); // อัปเดตเบื้องหลังเงียบๆ
+          return;
+        }
 
-      if (!state.user) {
-        hideLoading();
-        document.getElementById('kpi-bar').classList.add('hidden');
-        document.getElementById('bottom-nav').classList.add('hidden');
-        return renderRegisterScreen();
-      }
-      if (state.user.Status === 'PENDING') {
-        hideLoading();
-        document.getElementById('kpi-bar').classList.add('hidden');
-        document.getElementById('bottom-nav').classList.add('hidden');
-        return showGate(`
-          <div class="space-y-3">
-            <h2 class="font-bold text-base text-amber-700">⏳ บัญชีของคุณรออนุมัติสิทธิ์</h2>
-            <p class="text-sm text-slate-600">ชื่อที่ลงทะเบียน: <b>${escapeHtml(state.user.Full_Name)}</b></p>
-            <p class="text-xs text-slate-500">กรุณาแจ้งแอดมินกดอนุมัติสิทธิ์ในเมนู "🔒 แอดมิน → ผู้ใช้งาน"</p>
-            <div class="p-3 bg-slate-100 rounded-xl text-xs break-all flex items-center justify-between gap-2">
-              <span>User ID: <b id="pending-uid">${escapeHtml(state.userId)}</b></span>
-              <button type="button" onclick="copyText('${escapeJs(state.userId)}')" class="shrink-0 px-2.5 py-1 rounded-lg bg-sky-600 text-white font-bold text-[11px]">คัดลอก</button>
-            </div>
-          </div>
-        `);
-      }
-      if (state.user.Status !== 'ACTIVE') {
-        hideLoading();
-        document.getElementById('kpi-bar').classList.add('hidden');
-        document.getElementById('bottom-nav').classList.add('hidden');
-        return showGate(`<h2 class="font-bold text-rose-700">บัญชีถูกระงับสิทธิ์การใช้งาน</h2><p class="text-sm text-slate-600">กรุณาติดต่อผู้ดูแลระบบ กองช่าง ทต.ดอนตรอ</p>`);
-      }
-
-      state.inventory = (res.inventory || []).filter(i => String(i.Status || 'ACTIVE').toUpperCase() === 'ACTIVE');
-      state.requisitions = res.requisitions || [];
-      state.reqItems = res.reqItems || [];
-      state.ledger = res.ledger || [];
-      state.users = res.users || [];
-
-      document.getElementById('screen-gate').classList.add('hidden');
-      document.getElementById('kpi-bar').classList.remove('hidden');
-      document.getElementById('bottom-nav').classList.remove('hidden');
-
-      const pendingUsers = state.users.filter(u => u.Status === 'PENDING').length;
-      document.getElementById('admin-pending-dot').classList.toggle('hidden', pendingUsers === 0);
-
-      syncRoleHeaderUI(isCache);
-      initCategoryDropdowns();
-      populateYearDropdown();
-      updateHeaderKpis();
-
-      if (alreadyRendered && state.activeTab === 'withdraw') {
-        updateWithdrawItemDropdown(true);
-        renderCart();
-        return;
-      }
-
-      const params = new URLSearchParams(window.location.search);
-      const reqSku = params.get('sku');
-      if (reqSku && !isCache) addSkuByCode(reqSku);
-
-      const tabParam = params.get('tab');
-      const allowedTabs = ['withdraw', 'return', 'stock', 'history'];
-      const targetTab = allowedTabs.includes(tabParam) ? tabParam : (state.activeTab || 'withdraw');
-      switchTab(targetTab);
-    }
-
-    function renderRegisterScreen() {
-      document.getElementById('hdr-user').textContent = 'ผู้ใช้งานใหม่ — กรุณาลงทะเบียน';
-      showGate(`
-        <h2 class="font-bold text-base text-sky-800">ลงทะเบียนใช้งานระบบคลังพัสดุ PVC</h2>
-        <p class="text-xs text-slate-500">กองช่าง เทศบาลตำบลดอนตรอ • บันทึกชื่อและ LINE User ID เพื่อยืนยันตัวตนในการเบิก-คืนอุปกรณ์</p>
-        <div class="space-y-2.5 text-sm">
-          <div><label class="text-xs text-slate-500">ชื่อ-นามสกุลจริง *</label><input id="reg-name" type="text" value="${escapeHtml(state.displayName)}" class="sw-input w-full mt-1 px-3 py-2" /></div>
-          <div class="grid grid-cols-2 gap-2">
-            <div><label class="text-xs text-slate-500">ชื่อเล่น</label><input id="reg-nick" type="text" class="sw-input w-full mt-1 px-3 py-2" /></div>
-            <div><label class="text-xs text-slate-500">เบอร์โทร</label><input id="reg-phone" type="tel" class="sw-input w-full mt-1 px-3 py-2" /></div>
-          </div>
-          <div><label class="text-xs text-slate-500">ตำแหน่ง / ฝ่ายงาน</label><input id="reg-pos" type="text" value="เจ้าหน้าที่กองช่าง" class="sw-input w-full mt-1 px-3 py-2" /></div>
-          <button type="button" onclick="submitRegister()" class="sw-btn-add w-full py-2.5 rounded-xl text-white font-bold">ส่งคำขอลงทะเบียน</button>
-        </div>
-      `);
-    }
-
-    async function submitRegister() {
-      const fullName = document.getElementById('reg-name').value.trim();
-      if (!fullName) return toast('กรุณากรอกชื่อ-นามสกุล', true);
-      setLoading('กำลังส่งคำขอลงทะเบียน...');
-      try {
-        const res = await apiCall({
-          action: 'register',
-          userId: state.userId,
-          fullName,
-          nickname: document.getElementById('reg-nick').value.trim(),
-          phone: document.getElementById('reg-phone').value.trim(),
-          position: document.getElementById('reg-pos').value.trim()
-        });
-        if (res.status !== 'success') throw new Error(res.message);
-        toast(res.message || 'ส่งคำขอลงทะเบียนเรียบร้อย');
+        setLoading('3/3 กำลังโหลดข้อมูลสต็อกพัสดุ...', 'เชื่อมต่อ Google Sheets กองช่าง ทต.ดอนตรอ');
         await reloadAll(true);
       } catch (err) {
-        toast(err.message || 'ลงทะเบียนไม่สำเร็จ', true);
-      } finally { hideLoading(); }
+        console.error('Boot error:', err);
+        showGate('error', err.message || 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้');
+      }
     }
 
-    // =========================================================================
-    // 5. NAVIGATION, ROLE VIEW SWITCH & HEADER KPIs
-    // =========================================================================
-    function syncRoleHeaderUI(isCache = false) {
-      if (!state.user) return;
-      const isRealAdmin = state.user.Role === 'Admin';
-      const showAdminControls = isRealAdmin && !state.viewAsUser;
-
-      document.getElementById('btn-open-admin')?.classList.toggle('hidden', !showAdminControls);
-      document.getElementById('btn-open-settings')?.classList.toggle('hidden', !showAdminControls);
-      document.getElementById('btn-exit-user-view')?.classList.toggle('hidden', !(isRealAdmin && state.viewAsUser));
-
-      if (!isCache) {
-        const roleLabel = isRealAdmin ? (state.viewAsUser ? 'มุมมองผู้ใช้งาน' : 'แอดมิน') : 'ผู้ใช้งาน';
-        document.getElementById('hdr-user').textContent = `กองช่าง ทต.ดอนตรอ · ${state.user.Full_Name} (${roleLabel})`;
+    function loadCache(userId) {
+      try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed.userId !== userId) return null;
+        return parsed.data || null;
+      } catch (_) {
+        return null;
       }
+    }
+
+    function saveCache(userId, data) {
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ userId, ts: Date.now(), data }));
+      } catch (_) {}
+    }
+
+    async function reloadAll(showSpinner) {
+      const refIcon = document.getElementById('refresh-icon');
+      if (refIcon) refIcon.classList.add('animate-spin');
+      if (showSpinner) setLoading('กำลังซิงก์ข้อมูลล่าสุด...', 'เชื่อมต่อ Google Sheets');
+      try {
+        const data = await apiCall('bootstrap', {
+          displayName: state.profile ? state.profile.displayName : '',
+          pictureUrl: state.profile ? state.profile.pictureUrl : ''
+        });
+        if (state.profile && data && data.user && data.user.Status === 'ACTIVE') {
+          saveCache(state.profile.userId, data);
+        }
+        applyBootstrapData(data);
+        hideLoading();
+      } catch (err) {
+        hideLoading();
+        if (!state.user) showGate('error', err.message);
+        else toast('อัปเดตข้อมูลไม่สำเร็จ: ' + err.message, true);
+      } finally {
+        if (refIcon) refIcon.classList.remove('animate-spin');
+      }
+    }
+
+    function applyBootstrapData(data) {
+      state.user = data.user || null;
+      state.config = data.config || {};
+      state.inventory = Array.isArray(data.inventory) ? data.inventory : [];
+      state.requisitions = Array.isArray(data.requisitions) ? data.requisitions : [];
+      state.reqItems = Array.isArray(data.reqItems) ? data.reqItems : [];
+      state.ledger = Array.isArray(data.ledger) ? data.ledger : [];
+      state.users = Array.isArray(data.users) ? data.users : [];
+
+      if (state.config.SYSTEM_NAME) {
+        document.getElementById('hdr-title').textContent = state.config.SYSTEM_NAME;
+      }
+
+      if (!state.user) {
+        showGate('register');
+        return;
+      }
+      if (state.user.Status === 'PENDING') {
+        showGate('pending');
+        return;
+      }
+      if (state.user.Status !== 'ACTIVE') {
+        showGate('inactive');
+        return;
+      }
+
+      state.isAdmin = String(state.user.Role || '').toLowerCase() === 'admin';
+      document.getElementById('screen-gate').classList.add('hidden');
+      document.getElementById('bottom-nav').classList.remove('hidden');
+      document.getElementById('kpi-bar').classList.remove('hidden');
+
+      updateRoleUi();
+      updateHeaderKpis();
+      initCategoryDropdowns();
+      populateYearDropdown();
+      updateWithdrawItemDropdown();
+      renderCart();
+      renderAfterPhotoSlots();
+
+      if (!sigPads.withdraw) {
+        sigPads.withdraw = new SignaturePadController('w-sig-canvas', 'w-sig-box', 'w-sig-badge');
+      }
+      if (!sigPads.ret) {
+        sigPads.ret = new SignaturePadController('r-sig-canvas', 'r-sig-box', 'r-sig-badge');
+      }
+
+      switchTab(state.activeTab || 'withdraw');
+    }
+
+    function updateRoleUi() {
+      const showAdminControls = state.isAdmin && !state.viewAsUser;
+      document.getElementById('btn-open-admin').classList.toggle('hidden', !showAdminControls);
+      document.getElementById('btn-open-settings').classList.toggle('hidden', !showAdminControls);
+      document.getElementById('btn-exit-user-view').classList.toggle('hidden', !(state.isAdmin && state.viewAsUser));
+
+      const pendingUsersCount = state.users.filter(u => u.Status === 'PENDING').length;
+      const dot = document.getElementById('admin-pending-dot');
+      if (dot) dot.classList.toggle('hidden', pendingUsersCount === 0);
+
+      const roleText = state.isAdmin ? (state.viewAsUser ? 'มุมมองผู้ใช้งาน' : 'Admin') : (state.user?.Role || 'ผู้ใช้งาน');
+      document.getElementById('hdr-user').textContent = `${state.user?.Full_Name || ''} (${roleText}) · กองช่าง ทต.ดอนตรอ`;
     }
 
     function toggleViewAsUser(enable) {
-      if (!state.user || state.user.Role !== 'Admin') return;
-      state.viewAsUser = Boolean(enable);
-      if (state.viewAsUser) {
-        closeModal('admin-modal');
-        closeModal('settings-modal');
-        toast('สลับเป็นมุมมองผู้ใช้งานชั่วคราวแล้ว (กด "🛡️ กลับโหมดแอดมิน" เพื่อคืนค่า)');
-      } else {
-        toast('กลับสู่โหมดแอดมินแล้ว');
-      }
-      syncRoleHeaderUI(false);
+      state.viewAsUser = !!enable;
+      if (enable) closeModal('admin-modal');
+      updateRoleUi();
+      toast(enable ? 'สลับเป็นมุมมองผู้ใช้งานแล้ว (กด "กลับโหมดแอดมิน" ด้านบนเพื่อคืนค่า)' : 'กลับสู่โหมดผู้ดูแลระบบแล้ว');
     }
 
-    function switchTab(tabId) {
-      state.activeTab = tabId;
-      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
-      document.querySelectorAll('.bnav-btn').forEach(el => el.classList.remove('active'));
-
-      const panel = document.getElementById('tab-' + tabId);
-      if (panel) panel.classList.remove('hidden');
-      const navBtn = document.getElementById('bnav-' + tabId);
-      if (navBtn) navBtn.classList.add('active');
-
-      if (tabId === 'withdraw') {
-        updateWithdrawItemDropdown(true);
-        renderCart();
-        renderAfterPhotoSlots();
-        requestAnimationFrame(() => sigPads.withdraw && sigPads.withdraw.resize(true));
-      } else if (tabId === 'return') {
-        renderReturnTab();
-        requestAnimationFrame(() => sigPads.ret && sigPads.ret.resize(true));
-      } else if (tabId === 'stock') {
-        renderStockList();
-      } else if (tabId === 'history') {
-        populateYearDropdown();
-        renderHistoryList();
-      }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
+    // =========================================================================
+    // 5. DATE & ANNUAL STATS HELPERS + HEADER KPI
+    // =========================================================================
     function getReqDateObj(r) {
       const raw = String(r.Created_At || '').trim();
       if (!raw) return null;
-      // รูปแบบ ISO หรือ yyyy-mm-dd
-      if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
-        const d = new Date(raw);
-        if (!isNaN(d.getTime())) return d;
-      }
-      // รูปแบบ dd/mm/yyyy (พ.ศ. หรือ ค.ศ.)
       const m = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
       if (m) {
+        const d = Number(m[1]), mo = Number(m[2]) - 1;
         let y = Number(m[3]);
         if (y > 2400) y -= 543;
-        return new Date(y, Number(m[2]) - 1, Number(m[1]));
+        return new Date(y, mo, d);
       }
-      const d = new Date(raw);
-      return isNaN(d.getTime()) ? null : d;
+      const parsed = new Date(raw);
+      return isNaN(parsed.getTime()) ? null : parsed;
     }
 
     function getReqYearBE(r) {
-      const raw = String(r.Created_At || '');
-      const m = raw.match(/\/(\d{4})/);
+      const raw = String(r.Created_At || '').trim();
+      const m = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
       if (m) {
-        const y = Number(m[1]);
+        const y = Number(m[3]);
         return y < 2400 ? y + 543 : y;
       }
       const d = getReqDateObj(r);
-      if (d) return d.getFullYear() + 543;
-      return CURRENT_YEAR_BE;
+      return d ? (d.getFullYear() + 543) : CURRENT_YEAR_BE;
     }
 
     function getReqMonth(r) {
-      const raw = String(r.Created_At || '');
+      const raw = String(r.Created_At || '').trim();
       const m = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
       if (m) return Math.min(12, Math.max(1, Number(m[2])));
       const d = getReqDateObj(r);
@@ -1576,13 +1481,17 @@
 
     function isReqCancelled(r) {
       const st = String(r.Status || '').toUpperCase();
-      return st === 'VOIDED' || st === 'REJECTED' || st === 'ยกเลิก';
+      return st === 'VOIDED' || st === 'REJECTED' || st === 'CANCELLED' || st.includes('ยกเลิก');
     }
 
     function updateHeaderKpis() {
       const total = state.inventory.length;
       const out = state.inventory.filter(i => Number(i.Current_Stock || 0) <= 0).length;
-      const low = state.inventory.filter(i => Number(i.Current_Stock || 0) > 0 && Number(i.Current_Stock || 0) <= Number(i.Reorder_Point || 0)).length;
+      const low = state.inventory.filter(i => {
+        const cur = Number(i.Current_Stock || 0);
+        const rop = Number(i.Reorder_Point || 0);
+        return cur > 0 && cur <= rop;
+      }).length;
       const ready = total - out;
       const thisYearCases = state.requisitions.filter(r => !isReqCancelled(r) && getReqYearBE(r) === CURRENT_YEAR_BE).length;
 
@@ -1603,188 +1512,162 @@
     }
 
     // =========================================================================
-    // 6. TAB 1: เบิกอุปกรณ์ (DROPDOWN + CART + 1-2 AFTER PHOTOS + GPS + SIG)
+    // 6. TAB NAVIGATION
     // =========================================================================
+    function switchTab(tabId) {
+      state.activeTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.bnav-btn').forEach(el => el.classList.remove('active'));
+      document.getElementById('tab-' + tabId)?.classList.remove('hidden');
+      document.getElementById('bnav-' + tabId)?.classList.add('active');
+
+      if (tabId === 'withdraw') {
+        requestAnimationFrame(() => sigPads.withdraw && sigPads.withdraw.resize(true));
+      } else if (tabId === 'return') {
+        renderReturnTab();
+        requestAnimationFrame(() => sigPads.ret && sigPads.ret.resize(true));
+      } else if (tabId === 'stock') {
+        renderStockList();
+      } else if (tabId === 'history') {
+        populateYearDropdown();
+        renderHistoryList();
+      }
+    }
+
+    // =========================================================================
+    // 7. TAB 1: WITHDRAW (DROPDOWN + CART + AFTER PHOTOS + GPS + SIGNATURE)
+    // =========================================================================
+    function getCategories() {
+      return Array.from(new Set(state.inventory.map(i => i.Category || 'อื่นๆ'))).sort();
+    }
+
     function initCategoryDropdowns() {
-      const cats = Array.from(new Set(state.inventory.map(i => i.Category || 'อื่นๆ').filter(Boolean)));
-      const optionsHtml = `<option value="ALL">ทั้งหมดทุกหมวด (${state.inventory.length} รายการ)</option>` +
+      const cats = getCategories();
+      const opts = `<option value="ALL">ทั้งหมด (${state.inventory.length} รายการ)</option>` +
         cats.map(c => {
           const cnt = state.inventory.filter(i => (i.Category || 'อื่นๆ') === c).length;
           return `<option value="${escapeHtml(c)}">${escapeHtml(c)} (${cnt})</option>`;
         }).join('');
 
-      ['w-cat-select', 'st-cat-select'].forEach(id => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const prev = el.value || 'ALL';
-        el.innerHTML = optionsHtml;
-        if (Array.from(el.options).some(o => o.value === prev)) el.value = prev;
-      });
+      const wCat = document.getElementById('w-cat-select');
+      const stCat = document.getElementById('st-cat-select');
+      const prevW = wCat.value || 'ALL';
+      const prevSt = stCat.value || 'ALL';
+      wCat.innerHTML = opts;
+      stCat.innerHTML = opts;
+      if (Array.from(wCat.options).some(o => o.value === prevW)) wCat.value = prevW;
+      if (Array.from(stCat.options).some(o => o.value === prevSt)) stCat.value = prevSt;
     }
 
+    let itemDropTimer = null;
     function debouncedItemDropdown() {
-      clearTimeout(itemFilterTimer);
-      itemFilterTimer = setTimeout(() => updateWithdrawItemDropdown(false), 160);
+      clearTimeout(itemDropTimer);
+      itemDropTimer = setTimeout(updateWithdrawItemDropdown, 150);
     }
 
-    function updateWithdrawItemDropdown(keepSelected = false) {
-      const cat = document.getElementById('w-cat-select')?.value || 'ALL';
-      const q = (document.getElementById('w-quick-filter')?.value || '').toLowerCase().trim();
-      const sel = document.getElementById('w-item-select');
-      if (!sel) return;
-      const prevSku = keepSelected ? sel.value : '';
-
-      const matches = state.inventory.filter(i => {
+    function updateWithdrawItemDropdown() {
+      const cat = document.getElementById('w-cat-select').value || 'ALL';
+      const q = (document.getElementById('w-quick-filter').value || '').toLowerCase().trim();
+      const list = state.inventory.filter(i => {
         if (cat !== 'ALL' && (i.Category || 'อื่นๆ') !== cat) return false;
-        if (!q) return true;
-        return (`${i.SKU} ${i.Item_Name} ${i.Category} ${i.Bin_Location}`).toLowerCase().includes(q);
+        return !q || (`${i.SKU} ${i.Item_Name} ${i.Bin_Location || ''}`).toLowerCase().includes(q);
       });
 
-      document.getElementById('w-item-match-count').textContent = matches.length;
-      if (!matches.length) {
-        sel.innerHTML = '<option value="">-- ไม่พบอุปกรณ์ที่ตรงเงื่อนไข --</option>';
-        onWithdrawItemChange();
-        return;
+      document.getElementById('w-item-match-count').textContent = list.length;
+      const sel = document.getElementById('w-item-select');
+      const prevSku = sel.value;
+
+      if (!list.length) {
+        sel.innerHTML = '<option value="">-- ไม่พบรายการอุปกรณ์ --</option>';
+      } else {
+        sel.innerHTML = list.map(i => {
+          const st = Number(i.Current_Stock || 0);
+          const tag = st <= 0 ? '[หมด]' : `(เหลือ ${st} ${i.Base_Unit || ''})`;
+          return `<option value="${escapeHtml(i.SKU)}">${escapeHtml(i.Item_Name)} ${escapeHtml(tag)}</option>`;
+        }).join('');
+        if (list.some(i => i.SKU === prevSku)) sel.value = prevSku;
       }
-
-      sel.innerHTML = matches.map(i => {
-        const stock = Number(i.Current_Stock || 0);
-        const unit = i.Base_Unit || 'ชิ้น';
-        const tag = stock <= 0 ? ' [หมดคลัง]' : ` (เหลือ ${stock} ${unit})`;
-        return `<option value="${escapeHtml(i.SKU)}">${escapeHtml(i.Item_Name)}${escapeHtml(tag)}</option>`;
-      }).join('');
-
-      if (prevSku && matches.some(i => i.SKU === prevSku)) sel.value = prevSku;
       onWithdrawItemChange();
     }
 
     function onWithdrawItemChange() {
-      const sku = document.getElementById('w-item-select')?.value || '';
+      const sku = document.getElementById('w-item-select').value;
+      const it = state.inventory.find(i => i.SKU === sku);
       const infoEl = document.getElementById('w-item-info');
       const badgeEl = document.getElementById('w-selected-badge');
-      const item = state.inventory.find(i => i.SKU === sku);
 
-      if (!item) {
-        infoEl.className = 'px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500 font-medium';
-        infoEl.textContent = 'ยังไม่ได้เลือกรายการอุปกรณ์';
-        badgeEl.textContent = 'รอเลือก';
+      if (!it) {
+        infoEl.className = 'px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500';
+        infoEl.textContent = 'กรุณาเลือกรายการอุปกรณ์';
+        badgeEl.textContent = 'ไม่มีรายการ';
         return;
       }
 
-      const stock = Number(item.Current_Stock || 0);
-      const low = stock > 0 && stock <= Number(item.Reorder_Point || 0);
-      const out = stock <= 0;
-      const inCart = Number(state.cart[sku] || 0);
-      const unit = item.Base_Unit || 'ชิ้น';
+      const cur = Number(it.Current_Stock || 0);
+      const rop = Number(it.Reorder_Point || 0);
+      const cost = Number(it.Unit_Cost || 0);
+      const unit = it.Base_Unit || 'ชิ้น';
 
-      infoEl.className = out
-        ? 'px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-800 font-medium flex flex-wrap items-center justify-between gap-2'
-        : low
-          ? 'px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-medium flex flex-wrap items-center justify-between gap-2'
-          : 'px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-medium flex flex-wrap items-center justify-between gap-2';
+      if (cur <= 0) {
+        infoEl.className = 'px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-800 font-medium flex flex-wrap items-center justify-between gap-2';
+        badgeEl.textContent = 'หมดคลัง (0)';
+        badgeEl.className = 'px-2.5 py-1 rounded-full bg-rose-100 text-rose-700 text-[11px] font-bold';
+      } else if (cur <= rop) {
+        infoEl.className = 'px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-medium flex flex-wrap items-center justify-between gap-2';
+        badgeEl.textContent = `ใกล้หมด (${cur} ${unit})`;
+        badgeEl.className = 'px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold';
+      } else {
+        infoEl.className = 'px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-medium flex flex-wrap items-center justify-between gap-2';
+        badgeEl.textContent = `คงเหลือ ${cur} ${unit}`;
+        badgeEl.className = 'px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold';
+      }
 
       infoEl.innerHTML = `
-        <span>รหัส: <b>${escapeHtml(item.SKU)}</b> · โซน: <b>${escapeHtml(item.Bin_Location || '-')}</b> · ราคา ${Number(item.Unit_Cost || 0).toLocaleString('th-TH')} บ./${escapeHtml(unit)}</span>
-        <span class="font-extrabold">${out ? 'หมดคลัง (0)' : `คงเหลือ ${stock} ${escapeHtml(unit)}`}${inCart ? ` (ในตะกร้า ${inCart})` : ''}</span>
+        <span>รหัส <b>${escapeHtml(it.SKU)}</b> · โซน <b>${escapeHtml(it.Bin_Location || '-')}</b></span>
+        <span>ราคา <b>${cost.toLocaleString('th-TH')}</b> บ./${escapeHtml(unit)}</span>
       `;
-      badgeEl.textContent = out ? 'หมดคลัง' : `เหลือ ${stock} ${unit}`;
     }
 
     function stepQty(delta) {
-      const el = document.getElementById('w-qty-input');
-      const next = Math.max(1, Number(el.value || 1) + delta);
-      el.value = next;
+      const inp = document.getElementById('w-qty-input');
+      const next = Math.max(1, Number(inp.value || 1) + delta);
+      inp.value = next;
     }
 
     function addSelectedToCart() {
-      const sku = document.getElementById('w-item-select')?.value;
-      const qty = Math.max(1, Math.floor(Number(document.getElementById('w-qty-input')?.value || 1)));
-      if (!sku) return toast('กรุณาเลือกรายการอุปกรณ์ก่อน', true);
-      const item = state.inventory.find(i => i.SKU === sku);
-      if (!item) return;
+      const sku = document.getElementById('w-item-select').value;
+      const qty = Math.max(1, Number(document.getElementById('w-qty-input').value || 1));
+      const it = state.inventory.find(i => i.SKU === sku);
+      if (!it) return toast('กรุณาเลือกรายการอุปกรณ์ก่อน', true);
 
-      const stock = Number(item.Current_Stock || 0);
-      const nextQty = Number(state.cart[sku] || 0) + qty;
-      if (stock <= 0) return toast(`${item.Item_Name} หมดคลังแล้ว`, true);
-      if (nextQty > stock) return toast(`สต็อกไม่พอ (คงเหลือ ${stock} ${item.Base_Unit || 'ชิ้น'})`, true);
+      const cur = Number(it.Current_Stock || 0);
+      const nextTotal = (state.cart[sku] || 0) + qty;
+      if (cur <= 0) return toast(`อุปกรณ์ "${it.Item_Name}" หมดคลังแล้ว`, true);
+      if (nextTotal > cur) return toast(`สต็อกไม่พอ (คงเหลือ ${cur} ${it.Base_Unit || ''})`, true);
 
-      state.cart[sku] = nextQty;
+      state.cart[sku] = nextTotal;
       document.getElementById('w-qty-input').value = 1;
-      saveDraftCart();
       renderCart();
-      onWithdrawItemChange();
-      toast(`เพิ่ม ${item.Item_Name} (+${qty}) ลงรายการเบิกแล้ว`);
-    }
-
-    function addSkuByCode(code) {
-      const clean = String(code || '').trim();
-      const item = state.inventory.find(i => i.SKU === clean);
-      if (!item) return toast(`ไม่พบรหัสอุปกรณ์ ${clean}`, true);
-      if (Number(item.Current_Stock || 0) <= Number(state.cart[clean] || 0)) {
-        return toast(`สต็อก ${item.Item_Name} ไม่เพียงพอ`, true);
-      }
-      state.cart[clean] = Number(state.cart[clean] || 0) + 1;
-      saveDraftCart();
-      renderCart();
-      onWithdrawItemChange();
-      toast(`📷 เพิ่ม ${item.Item_Name} (+1) จาก QR แล้ว`);
-    }
-
-    async function scanQrSku() {
-      try {
-        if (typeof liff !== 'undefined' && liff.isInClient && liff.isInClient() && liff.scanCodeV2) {
-          const res = await liff.scanCodeV2();
-          if (res && res.value) {
-            let sku = res.value;
-            try {
-              const u = new URL(res.value);
-              if (u.searchParams.get('sku')) sku = u.searchParams.get('sku');
-            } catch (_) {}
-            addSkuByCode(sku);
-          }
-        } else {
-          toast('ปุ่มสแกน QR ใช้งานได้เมื่อเปิดผ่านแอป LINE บนมือถือ', true);
-        }
-      } catch (err) {
-        toast('ยกเลิกหรือสแกน QR ไม่สำเร็จ', true);
-      }
+      toast(`เพิ่ม ${it.Item_Name} (+${qty} ${it.Base_Unit || ''})`);
     }
 
     function changeCartQty(sku, delta) {
-      const item = state.inventory.find(i => i.SKU === sku);
-      if (!item) return;
-      const next = Number(state.cart[sku] || 0) + delta;
+      const it = state.inventory.find(i => i.SKU === sku);
+      if (!it) return;
+      const next = (state.cart[sku] || 0) + delta;
       if (next <= 0) delete state.cart[sku];
-      else if (next > Number(item.Current_Stock || 0)) {
-        return toast(`สต็อกคงเหลือ ${item.Current_Stock} ${item.Base_Unit || 'ชิ้น'}`, true);
-      } else {
-        state.cart[sku] = next;
-      }
-      saveDraftCart();
+      else if (next > Number(it.Current_Stock || 0)) return toast(`คงเหลือไม่พอ (เหลือ ${it.Current_Stock})`, true);
+      else state.cart[sku] = next;
       renderCart();
-      onWithdrawItemChange();
     }
 
     function clearCart() {
       state.cart = {};
-      saveDraftCart();
       renderCart();
-      onWithdrawItemChange();
-    }
-
-    function saveDraftCart() {
-      try { localStorage.setItem('pvc_draft_cart_v4', JSON.stringify(state.cart)); } catch (_) {}
-    }
-
-    function loadDraftCart() {
-      try {
-        const saved = JSON.parse(localStorage.getItem('pvc_draft_cart_v4') || '{}');
-        if (saved && typeof saved === 'object') state.cart = saved;
-      } catch (_) { state.cart = {}; }
     }
 
     function renderCart() {
-      const keys = Object.keys(state.cart).filter(sku => state.inventory.some(i => i.SKU === sku) && state.cart[sku] > 0);
+      const keys = Object.keys(state.cart);
       document.getElementById('w-cart-count').textContent = keys.length;
       const listEl = document.getElementById('w-cart-list');
       const sumEl = document.getElementById('w-cart-summary');
@@ -1798,41 +1681,59 @@
       let total = 0;
       listEl.innerHTML = keys.map(sku => {
         const it = state.inventory.find(i => i.SKU === sku);
-        const qty = Number(state.cart[sku]);
-        const cost = Number(it.Unit_Cost || 0);
-        const line = qty * cost;
+        if (!it) return '';
+        const qty = state.cart[sku];
+        const line = qty * Number(it.Unit_Cost || 0);
         total += line;
         return `
-          <div class="p-2.5 rounded-2xl bg-sky-50/60 border border-sky-100 flex items-center justify-between gap-2 text-xs">
+          <div class="p-2.5 rounded-xl bg-sky-50/60 border border-sky-100 flex items-center justify-between gap-2 text-xs">
             <div class="min-w-0">
               <p class="font-bold text-slate-800 truncate">${escapeHtml(it.Item_Name)}</p>
-              <p class="text-[11px] text-slate-500">${escapeHtml(sku)} · ${line.toLocaleString('th-TH')} บาท</p>
+              <p class="text-[11px] text-slate-500">${qty} ${escapeHtml(it.Base_Unit || '')} · ${line.toLocaleString('th-TH')} บาท</p>
             </div>
             <div class="flex items-center gap-1 shrink-0">
               <button type="button" onclick="changeCartQty('${escapeJs(sku)}', -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-200 font-bold text-slate-700">−</button>
-              <span class="w-7 text-center font-extrabold text-slate-800">${qty}</span>
+              <span class="w-6 text-center font-extrabold text-slate-800">${qty}</span>
               <button type="button" onclick="changeCartQty('${escapeJs(sku)}', 1)" class="w-7 h-7 rounded-lg bg-sky-600 text-white font-bold">+</button>
             </div>
           </div>`;
       }).join('');
 
       sumEl.classList.remove('hidden');
-      sumEl.innerHTML = `
-        <span>รวมมูลค่าอุปกรณ์ทั้งสิ้น</span>
-        <span class="text-sky-700">${total.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท</span>
-      `;
+      sumEl.innerHTML = `<span>รวมมูลค่าวัสดุ</span><span class="text-sky-700">${total.toLocaleString('th-TH')} บาท</span>`;
     }
 
-    // ---- รูปหลังซ่อมเสร็จ 1-2 รูป + ประทับลายน้ำ ----
+    async function scanQrSku() {
+      if (typeof liff === 'undefined' || !liff.scanCodeV2) {
+        return toast('การสแกน QR รองรับเมื่อเปิดผ่านแอป LINE บนมือถือ', true);
+      }
+      try {
+        const res = await liff.scanCodeV2();
+        const code = (res && res.value || '').trim();
+        if (!code) return;
+        const found = state.inventory.find(i => String(i.SKU).toLowerCase() === code.toLowerCase());
+        if (!found) return toast('ไม่พบรหัสอุปกรณ์: ' + code, true);
+        document.getElementById('w-cat-select').value = 'ALL';
+        document.getElementById('w-quick-filter').value = '';
+        updateWithdrawItemDropdown();
+        document.getElementById('w-item-select').value = found.SKU;
+        onWithdrawItemChange();
+        addSelectedToCart();
+      } catch (err) {
+        toast('ไม่สามารถเปิดกล้องสแกน QR ได้', true);
+      }
+    }
+
+    // ---- Photo Compression + Watermark ----
     function compressAndWatermarkFile(file, labelText) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(new Error('อ่านไฟล์รูปไม่สำเร็จ'));
         reader.onload = (e) => {
           const img = new Image();
-          img.onerror = () => reject(new Error('ไฟล์ไม่ใช่รูปภาพที่รองรับ'));
+          img.onerror = () => reject(new Error('ไฟล์รูปภาพไม่ถูกต้อง'));
           img.onload = () => {
-            const maxDim = 1024;
+            const maxDim = 1000;
             let w = img.width, h = img.height;
             if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
             else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
@@ -1842,16 +1743,19 @@
             const ctx = cv.getContext('2d');
             ctx.drawImage(img, 0, 0, w, h);
 
-            const barH = Math.max(32, Math.round(h * 0.075));
+            const barH = Math.max(36, Math.round(h * 0.08));
             ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
             ctx.fillRect(0, h - barH, w, barH);
             ctx.fillStyle = '#ffffff';
-            ctx.font = `bold ${Math.max(12, Math.round(barH * 0.42))}px "Noto Sans Thai", sans-serif`;
-            const nowTxt = new Date().toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+            const fontSize = Math.max(12, Math.round(barH * 0.38));
+            ctx.font = `bold ${fontSize}px "Noto Sans Thai", sans-serif`;
             const gpsTxt = state.gps ? `GPS ${state.gps.lat.toFixed(5)},${state.gps.lng.toFixed(5)}` : 'ต.ดอนตรอ';
             const actor = state.user ? state.user.Full_Name : '';
-            ctx.fillText(`${labelText} | ${nowTxt} | ${gpsTxt} | ${actor}`, 10, h - Math.round(barH * 0.32), w - 20);
-            resolve(cv.toDataURL('image/jpeg', 0.76));
+            const wm = `${labelText} | ${new Date().toLocaleString('th-TH')} | ${gpsTxt} | ${actor}`;
+            ctx.fillText(wm, 10, h - Math.round(barH * 0.33), w - 20);
+
+            const dataUrl = cv.toDataURL('image/jpeg', 0.74);
+            resolve({ dataUrl, sizeKb: Math.round((dataUrl.length * 3 / 4) / 1024), label: labelText });
           };
           img.src = e.target.result;
         };
@@ -1863,196 +1767,192 @@
       const files = Array.from(ev.target.files || []);
       ev.target.value = '';
       if (!files.length) return;
-      if (state.afterPhotos.length >= 2) {
-        return toast('แนบรูปหลังซ่อมเสร็จได้สูงสุด 2 รูป หากต้องการเปลี่ยนให้ลบรูปเดิมก่อน', true);
-      }
+      const remain = 2 - state.afterPhotos.length;
+      if (remain <= 0) return toast('แนบครบ 2 รูปแล้ว (ลบออกก่อนหากต้องการเปลี่ยน)', true);
 
-      const slotsLeft = 2 - state.afterPhotos.length;
-      const toProcess = files.slice(0, slotsLeft);
-      setLoading('กำลังย่อภาพและประทับลายน้ำ...');
-      try {
-        for (const f of toProcess) {
+      const toProcess = files.slice(0, remain);
+      for (let i = 0; i < toProcess.length; i++) {
+        try {
           const idx = state.afterPhotos.length + 1;
-          const dataUrl = await compressAndWatermarkFile(f, `ซ่อมเสร็จ (รูปที่ ${idx})`);
-          state.afterPhotos.push(dataUrl);
+          const res = await compressAndWatermarkFile(toProcess[i], `ซ่อมเสร็จ (${idx})`);
+          state.afterPhotos.push(res);
+        } catch (err) {
+          toast(err.message, true);
         }
-        renderAfterPhotoSlots();
-        toast(`แนบรูปซ่อมเสร็จแล้ว (${state.afterPhotos.length}/2 รูป)`);
-      } catch (err) {
-        toast(err.message || 'ประมวลผลรูปภาพไม่สำเร็จ', true);
-      } finally {
-        hideLoading();
       }
+      renderAfterPhotoSlots();
     }
 
-    function removeAfterPhoto(index) {
-      state.afterPhotos.splice(index, 1);
+    function removeAfterPhoto(idx) {
+      state.afterPhotos.splice(idx, 1);
       renderAfterPhotoSlots();
     }
 
     function renderAfterPhotoSlots() {
       const badge = document.getElementById('w-photo-count-badge');
+      const count = state.afterPhotos.length;
+      badge.textContent = `${count}/2 รูป`;
+      badge.className = `shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${count > 0 ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}`;
+
       const slotsEl = document.getElementById('w-photo-slots');
-      if (!badge || !slotsEl) return;
-
-      const cnt = state.afterPhotos.length;
-      badge.textContent = `${cnt}/2 รูป`;
-      badge.className = cnt > 0
-        ? 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white'
-        : 'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 text-slate-600';
-
       slotsEl.innerHTML = [0, 1].map(idx => {
-        const src = state.afterPhotos[idx];
-        if (src) {
+        const p = state.afterPhotos[idx];
+        if (!p) {
           return `
-            <div class="relative rounded-xl overflow-hidden border border-emerald-300 bg-white shadow-xs">
-              <img src="${src}" onclick="openPhotoZoom('รูปซ่อมเสร็จ #${idx + 1}', state.afterPhotos[${idx}])" class="w-full h-28 object-cover cursor-pointer" alt="รูปซ่อมเสร็จ ${idx + 1}" />
-              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-emerald-700/90 text-white text-[10px] font-bold">รูปที่ ${idx + 1}</span>
-              <button type="button" onclick="removeAfterPhoto(${idx})" class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600/95 text-white text-xs font-bold flex items-center justify-center shadow">✕</button>
+            <div class="h-24 rounded-xl border-2 border-dashed border-emerald-200 bg-white/70 flex flex-col items-center justify-center text-[11px] text-slate-400">
+              <span>รูปที่ ${idx + 1}</span>
+              <span class="text-[10px]">(ไม่บังคับ)</span>
             </div>`;
         }
         return `
-          <div class="h-28 rounded-xl border-2 border-dashed border-emerald-200 bg-white/70 flex flex-col items-center justify-center text-center px-2 text-[11px] text-slate-400">
-            <span>รูปที่ ${idx + 1}</span>
-            <span class="text-[10px]">${idx === 0 ? '(ไม่บังคับ)' : '(แนบเพิ่มได้)'}</span>
+          <div class="relative rounded-xl overflow-hidden border border-emerald-300 bg-white shadow-xs">
+            <img src="${p.dataUrl}" onclick="openLocalWithdrawPhotoZoom(${idx})" class="w-full h-24 object-cover cursor-pointer" alt="รูปซ่อมเสร็จ ${idx + 1}" />
+            <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold">รูป ${idx + 1} (${p.sizeKb}KB)</span>
+            <button type="button" onclick="removeAfterPhoto(${idx})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">✕</button>
           </div>`;
       }).join('');
     }
 
+    function openLocalWithdrawPhotoZoom(idx) {
+      const p = state.afterPhotos[idx];
+      if (!p) return;
+      openPhotoZoom(`รูปถ่ายหลังซ่อมเสร็จ (รูปที่ ${idx + 1})`, p.dataUrl, '');
+    }
+
     function captureGpsReal() {
-      if (!navigator.geolocation) {
-        return toast('อุปกรณ์นี้ไม่รองรับการจับพิกัด GPS', true);
-      }
-      document.getElementById('w-gps-text').textContent = 'กำลังจับพิกัด GPS...';
+      if (!navigator.geolocation) return toast('อุปกรณ์ไม่รองรับการจับพิกัด GPS', true);
+      document.getElementById('w-gps-text').textContent = 'กำลังค้นหาตำแหน่ง GPS...';
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           state.gps = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           document.getElementById('w-gps-dot').className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
-          document.getElementById('w-gps-text').textContent = `${state.gps.lat.toFixed(6)}, ${state.gps.lng.toFixed(6)} (±${Math.round(pos.coords.accuracy)} ม.)`;
-          toast('📍 จับพิกัด GPS หน้างานเรียบร้อย');
+          document.getElementById('w-gps-text').textContent = `${state.gps.lat.toFixed(6)}, ${state.gps.lng.toFixed(6)}`;
+          toast('📍 จับพิกัด GPS สำเร็จแล้ว');
         },
         (err) => {
-          document.getElementById('w-gps-text').textContent = 'จับพิกัดไม่สำเร็จ กรุณาเปิดอนุญาตตำแหน่ง';
-          toast('ไม่สามารถดึงพิกัด GPS ได้: ' + (err.message || ''), true);
+          document.getElementById('w-gps-text').textContent = 'ไม่สามารถจับพิกัดได้ (กรุณาเปิด GPS)';
+          toast('จับพิกัดไม่สำเร็จ: ' + err.message, true);
         },
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+        { enableHighAccuracy: true, timeout: 10000 }
       );
     }
 
     async function submitWithdraw() {
-      const keys = Object.keys(state.cart).filter(sku => state.cart[sku] > 0);
-      if (!keys.length) return toast('กรุณาเลือกอุปกรณ์อย่างน้อย 1 รายการ', true);
+      const keys = Object.keys(state.cart);
+      if (!keys.length) return toast('กรุณาเลือกอุปกรณ์ที่ต้องการเบิกอย่างน้อย 1 รายการ', true);
 
+      const village = document.getElementById('w-village').value;
       const locDetail = document.getElementById('w-location').value.trim();
       if (!locDetail) return toast('กรุณาระบุรายละเอียดจุดซ่อม', true);
 
-      const sigDataUrl = sigPads.withdraw ? sigPads.withdraw.toDataURL() : '';
-      if (!sigDataUrl) return toast('กรุณาลงลายมือชื่อผู้เบิกก่อนยืนยัน', true);
+      const sigData = sigPads.withdraw ? sigPads.withdraw.toDataURL() : '';
+      if (!sigData) return toast('กรุณาลงลายมือชื่อผู้เบิกก่อนยืนยัน', true);
 
-      const village = document.getElementById('w-village').value;
-      const budget = document.getElementById('w-budget').value;
       const reporterName = document.getElementById('w-reporter-name').value.trim();
       const reporterPhone = document.getElementById('w-reporter-phone').value.trim();
-      const workOrder = [reporterName, reporterPhone ? `โทร ${reporterPhone}` : ''].filter(Boolean).join(' · ');
-      const locationText = `${village} — ${locDetail}`;
+      const workOrder = [reporterName, reporterPhone].filter(Boolean).join(' · ');
+      const locationText = locDetail.includes(village) ? locDetail : `${village} — ${locDetail}`;
+      const budgetCode = document.getElementById('w-budget').value;
       const note = document.getElementById('w-note').value.trim();
       const embedSig = document.getElementById('w-embed-sig').checked;
 
-      const items = keys.map(sku => ({ sku, qty: Number(state.cart[sku]) }));
+      const items = keys.map(sku => ({ sku, qty: state.cart[sku] }));
+      const photo1 = state.afterPhotos[0] ? state.afterPhotos[0].dataUrl : '';
+      const photo2 = state.afterPhotos[1] ? state.afterPhotos[1].dataUrl : '';
 
       const btn = document.getElementById('btn-submit-withdraw');
       btn.disabled = true;
-      setLoading('กำลังบันทึกการเบิกอุปกรณ์และสร้างใบเบิก...');
-
+      setLoading('กำลังบันทึกใบเบิกและตัดสต็อก...', 'กรุณาอย่าปิดหน้าจอ');
       try {
-        const res = await apiCall({
-          action: 'withdraw',
-          userId: state.userId,
+        const res = await apiCall('createRequisition', {
           items,
           locationText,
           workOrder,
-          budgetCode: budget,
-          note,
+          budgetCode,
           jobLat: state.gps ? state.gps.lat : '',
           jobLng: state.gps ? state.gps.lng : '',
-          signatureBase64: sigDataUrl,
-          photoAfterBase64: state.afterPhotos[0] || '',
-          photoAfter2Base64: state.afterPhotos[1] || '',
-          photoBeforeBase64: state.afterPhotos[0] || ''
+          note,
+          photoAfterBase64: photo1,
+          photoAfter2Base64: photo2,
+          signatureBase64: sigData,
+          requesterSignatureBase64: sigData,
+          embedSignature: embedSig
         });
-        if (res.status !== 'success') throw new Error(res.message || 'บันทึกการเบิกไม่สำเร็จ');
 
-        const docNo = res.docNo || '';
+        const docNo = res.docNo || (res.requisition && res.requisition.Doc_No) || '';
         if (docNo) {
-          state.localSigCache[docNo] = embedSig ? sigDataUrl : '';
-          state.localPhotoCache[docNo] = [...state.afterPhotos];
+          if (embedSig) state.localSigCache[docNo] = sigData;
+          if (state.afterPhotos.length) {
+            state.localPhotoCache[docNo] = state.afterPhotos.map(p => p.dataUrl);
+          }
         }
 
-        // รีเซ็ตฟอร์มหลังเบิกสำเร็จ
+        // รีเซ็ตฟอร์ม
         clearCart();
         document.getElementById('w-location').value = '';
         document.getElementById('w-reporter-name').value = '';
         document.getElementById('w-reporter-phone').value = '';
         document.getElementById('w-note').value = '';
         state.afterPhotos = [];
-        state.gps = null;
-        document.getElementById('w-gps-dot').className = 'w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0';
-        document.getElementById('w-gps-text').textContent = 'ยังไม่ได้จับพิกัด (ไม่บังคับ)';
         renderAfterPhotoSlots();
-        sigPads.withdraw && sigPads.withdraw.clear();
+        if (sigPads.withdraw) sigPads.withdraw.clear();
 
-        toast(`✅ เบิกอุปกรณ์สำเร็จ! เลขที่ ${docNo}`);
-        await reloadAll(true);
+        await reloadAll(false);
+        hideLoading();
+        toast(`✅ เบิกอุปกรณ์สำเร็จ! เลขที่ ${docNo || 'เรียบร้อย'}`);
         if (docNo) openPdfModal(docNo);
       } catch (err) {
-        toast(err.message || 'เกิดข้อผิดพลาดในการบันทึกใบเบิก', true);
+        hideLoading();
+        toast(err.message, true);
       } finally {
         btn.disabled = false;
-        hideLoading();
       }
     }
 
     // =========================================================================
-    // 7. TAB 2: คืนของเหลือ / แยกซากชำรุด
+    // 8. TAB 2: RETURN ITEMS
     // =========================================================================
     function renderReturnTab() {
       const sel = document.getElementById('ret-doc');
       const docs = state.requisitions.filter(r => !isReqCancelled(r));
+      if (!docs.length) {
+        sel.innerHTML = '<option value="">-- ไม่มีใบเบิกที่สามารถคืนได้ --</option>';
+        document.getElementById('ret-items').innerHTML = '';
+        return;
+      }
       sel.innerHTML = docs.map(r =>
-        `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Location_Text || '-')} (${escapeHtml(r.Requester_Name || '')})</option>`
-      ).join('') || '<option value="">ไม่มีใบเบิกที่สามารถคืนได้</option>';
+        `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Location_Text || '')} (${escapeHtml(r.Requester_Name || '')})</option>`
+      ).join('');
       renderReturnItems();
     }
 
     function renderReturnItems() {
-      const docNo = document.getElementById('ret-doc')?.value;
-      const box = document.getElementById('ret-items');
+      const docNo = document.getElementById('ret-doc').value;
       const items = state.reqItems.filter(it => it.Doc_No === docNo);
-
+      const wrap = document.getElementById('ret-items');
       if (!items.length) {
-        box.innerHTML = '<p class="text-xs text-slate-400 text-center py-3">ไม่พบรายการวัสดุของใบเบิกนี้</p>';
+        wrap.innerHTML = '<p class="text-xs text-slate-400 text-center py-3">ไม่พบรายการวัสดุในใบเบิกนี้</p>';
         return;
       }
-
-      box.innerHTML = items.map(it => {
+      wrap.innerHTML = items.map(it => {
         const issued = Number(it.Qty_Issued || 0);
         const retGood = Number(it.Qty_Returned_Good || 0);
         const retScrap = Number(it.Qty_Returned_Scrap || 0);
         const rem = Math.max(0, issued - retGood - retScrap);
         return `
-          <div class="p-3 rounded-2xl bg-sky-50/50 border border-sky-100 space-y-2 text-xs">
-            <div class="flex justify-between items-start gap-2">
-              <p class="font-bold text-slate-800">${escapeHtml(it.Item_Name)}</p>
-              <span class="shrink-0 text-[11px] font-semibold text-sky-700">เบิก ${issued} · คืนได้ ${rem} ${escapeHtml(it.Unit || '')}</span>
+          <div class="p-3 rounded-2xl bg-sky-50/60 border border-sky-100 space-y-2 text-xs">
+            <div class="flex justify-between gap-2">
+              <span class="font-bold text-slate-800">${escapeHtml(it.Item_Name)}</span>
+              <span class="shrink-0 text-sky-700 font-bold">เบิก ${issued} · คืนได้อีก ${rem} ${escapeHtml(it.Unit || '')}</span>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
-                <label class="text-[11px] text-emerald-700 font-semibold">คืนของดีเข้าคลัง</label>
-                <input type="number" min="0" max="${rem}" value="0" data-ret-good="${escapeHtml(it.SKU)}" class="sw-input w-full mt-0.5 px-2.5 py-1.5 text-xs font-bold" />
+                <label class="text-[11px] font-semibold text-emerald-700">คืนของดีเข้าคลัง</label>
+                <input type="number" min="0" max="${rem}" value="0" data-ret-good="${escapeHtml(it.SKU)}" class="sw-input w-full mt-0.5 px-2.5 py-1.5 text-sm font-bold" />
               </div>
               <div>
-                <label class="text-[11px] text-rose-600 font-semibold">ซากชำรุด</label>
-                <input type="number" min="0" max="${rem}" value="0" data-ret-scrap="${escapeHtml(it.SKU)}" class="sw-input w-full mt-0.5 px-2.5 py-1.5 text-xs font-bold" />
+                <label class="text-[11px] font-semibold text-rose-600">แยกซากชำรุด</label>
+                <input type="number" min="0" max="${rem}" value="0" data-ret-scrap="${escapeHtml(it.SKU)}" class="sw-input w-full mt-0.5 px-2.5 py-1.5 text-sm font-bold" />
               </div>
             </div>
           </div>`;
@@ -2060,92 +1960,92 @@
     }
 
     async function submitReturn() {
-      const docNo = document.getElementById('ret-doc')?.value;
-      if (!docNo) return toast('กรุณาเลือกใบเบิกอ้างอิง', true);
+      const docNo = document.getElementById('ret-doc').value;
+      if (!docNo) return toast('กรุณาเลือกเลขที่ใบเบิก', true);
 
-      const sig = sigPads.ret ? sigPads.ret.toDataURL() : '';
-      if (!sig) return toast('กรุณาลงลายมือชื่อผู้คืนอุปกรณ์ก่อน', true);
+      const sigData = sigPads.ret ? sigPads.ret.toDataURL() : '';
+      if (!sigData) return toast('กรุณาลงลายมือชื่อผู้คืนอุปกรณ์', true);
 
-      const returns = [];
+      const items = [];
       document.querySelectorAll('[data-ret-good]').forEach(el => {
         const sku = el.dataset.retGood;
-        const goodQty = Math.max(0, Number(el.value || 0));
+        const qtyGood = Math.max(0, Number(el.value || 0));
         const scrapEl = document.querySelector(`[data-ret-scrap="${CSS.escape(sku)}"]`);
-        const scrapQty = Math.max(0, Number(scrapEl ? scrapEl.value : 0));
-        if (goodQty > 0 || scrapQty > 0) {
-          returns.push({ sku, goodQty, scrapQty });
-        }
+        const qtyScrap = Math.max(0, Number(scrapEl ? scrapEl.value : 0));
+        if (qtyGood > 0 || qtyScrap > 0) items.push({ sku, qtyGood, qtyScrap });
       });
 
-      if (!returns.length) return toast('กรุณาระบุจำนวนคืนอย่างน้อย 1 รายการ', true);
+      if (!items.length) return toast('กรุณากรอกจำนวนที่คืนอย่างน้อย 1 รายการ', true);
 
-      setLoading('กำลังบันทึกการคืนอุปกรณ์...');
+      setLoading('กำลังบันทึกการคืนอุปกรณ์...', 'อัปเดตยอดสต็อกและบัญชี Ledger');
       try {
-        const res = await apiCall({
-          action: 'returnItems',
-          userId: state.userId,
+        await apiCall('returnItems', {
           docNo,
-          returns,
+          items,
           note: document.getElementById('ret-note').value.trim(),
-          signatureBase64: sig
+          signatureBase64: sigData
         });
-        if (res.status !== 'success') throw new Error(res.message || 'บันทึกการคืนไม่สำเร็จ');
         document.getElementById('ret-note').value = '';
-        sigPads.ret && sigPads.ret.clear();
-        toast('✅ บันทึกการคืนอุปกรณ์เรียบร้อยแล้ว');
-        await reloadAll(true);
+        if (sigPads.ret) sigPads.ret.clear();
+        await reloadAll(false);
+        hideLoading();
+        toast(`✅ บันทึกการคืนอุปกรณ์ใบเบิก ${docNo} เรียบร้อยแล้ว`);
+        renderReturnTab();
       } catch (err) {
-        toast(err.message || 'บันทึกการคืนไม่สำเร็จ', true);
-      } finally { hideLoading(); }
+        hideLoading();
+        toast(err.message, true);
+      }
     }
 
     // =========================================================================
-    // 8. TAB 3: เช็กสต๊อก
+    // 9. TAB 3: STOCK LIST
     // =========================================================================
+    let stockTimer = null;
     function debouncedStockList() {
-      clearTimeout(stockFilterTimer);
-      stockFilterTimer = setTimeout(renderStockList, 160);
+      clearTimeout(stockTimer);
+      stockTimer = setTimeout(renderStockList, 150);
     }
 
     function renderStockList() {
-      const cat = document.getElementById('st-cat-select')?.value || 'ALL';
-      const st = document.getElementById('st-status-select')?.value || 'ALL';
-      const q = (document.getElementById('st-search')?.value || '').toLowerCase().trim();
+      const cat = document.getElementById('st-cat-select').value || 'ALL';
+      const status = document.getElementById('st-status-select').value || 'ALL';
+      const q = (document.getElementById('st-search').value || '').toLowerCase().trim();
 
       const rows = state.inventory.filter(i => {
-        const stock = Number(i.Current_Stock || 0);
-        const reorder = Number(i.Reorder_Point || 0);
         if (cat !== 'ALL' && (i.Category || 'อื่นๆ') !== cat) return false;
-        if (st === 'READY' && stock <= 0) return false;
-        if (st === 'LOW' && !(stock > 0 && stock <= reorder)) return false;
-        if (st === 'OUT' && stock > 0) return false;
-        if (!q) return true;
-        return (`${i.SKU} ${i.Item_Name} ${i.Category} ${i.Bin_Location}`).toLowerCase().includes(q);
+        const cur = Number(i.Current_Stock || 0);
+        const rop = Number(i.Reorder_Point || 0);
+        if (status === 'READY' && cur <= 0) return false;
+        if (status === 'LOW' && !(cur > 0 && cur <= rop)) return false;
+        if (status === 'OUT' && cur > 0) return false;
+        return !q || (`${i.SKU} ${i.Item_Name} ${i.Bin_Location || ''} ${i.Category || ''}`).toLowerCase().includes(q);
       });
 
       document.getElementById('st-list').innerHTML = rows.map(i => {
-        const stock = Number(i.Current_Stock || 0);
-        const reorder = Number(i.Reorder_Point || 0);
-        const out = stock <= 0;
-        const low = !out && stock <= reorder;
+        const cur = Number(i.Current_Stock || 0);
+        const rop = Number(i.Reorder_Point || 0);
+        const out = cur <= 0;
+        const low = !out && cur <= rop;
         const border = out ? 'border-l-4 border-l-rose-500' : low ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-emerald-500';
-        const txtCls = out ? 'text-rose-600' : low ? 'text-amber-600' : 'text-emerald-600';
+        const color = out ? 'text-rose-600' : low ? 'text-amber-600' : 'text-emerald-600';
         return `
           <div class="sw-card p-3.5 ${border} flex items-center justify-between gap-2 text-xs">
             <div class="min-w-0">
               <p class="font-bold text-sm text-slate-800 truncate">${escapeHtml(i.Item_Name)}</p>
-              <p class="text-slate-500 mt-0.5">${escapeHtml(i.SKU)} · โซน <b>${escapeHtml(i.Bin_Location || '-')}</b> · จุดสั่งซื้อ ${reorder}</p>
+              <p class="text-[11px] text-slate-500 mt-0.5">
+                ${escapeHtml(i.SKU)} · โซน <b>${escapeHtml(i.Bin_Location || '-')}</b> · จุดสั่งซื้อ ${rop} · ${Number(i.Unit_Cost || 0).toLocaleString('th-TH')} บ.
+              </p>
             </div>
             <div class="text-right shrink-0">
-              <p class="text-lg font-extrabold leading-tight ${txtCls}">${stock}</p>
-              <p class="text-[11px] text-slate-500">${escapeHtml(i.Base_Unit || 'ชิ้น')}</p>
+              <p class="text-lg font-extrabold leading-none ${color}">${cur}</p>
+              <p class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(i.Base_Unit || '')}</p>
             </div>
           </div>`;
-      }).join('') || '<div class="sw-card p-6 text-center text-xs text-slate-400 lg:col-span-2">ไม่พบรายการวัสดุตามเงื่อนไขที่เลือก</div>';
+      }).join('') || '<p class="col-span-full text-center text-xs text-slate-400 py-8">ไม่พบรายการวัสดุตามเงื่อนไข</p>';
     }
 
     // =========================================================================
-    // 9. TAB 4: ประวัติการเบิก & สถิติการซ่อมประจำปี
+    // 10. TAB 4: HISTORY & ANNUAL REPAIR STATISTICS
     // =========================================================================
     function populateYearDropdown() {
       const sel = document.getElementById('his-year-select');
@@ -2155,7 +2055,8 @@
       sel.innerHTML = years.map(y =>
         `<option value="${y}">${y === CURRENT_YEAR_BE ? `ปี ${y} (ปีนี้)` : `ปี ${y}`}</option>`
       ).join('') + `<option value="ALL">ทุกปี (${years.length} ปี)</option>`;
-      sel.value = Array.from(sel.options).some(o => o.value === prev) ? prev : String(CURRENT_YEAR_BE);
+      if (Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+      else sel.value = String(CURRENT_YEAR_BE);
     }
 
     function renderAnnualStats(selectedYear) {
@@ -2188,8 +2089,8 @@
           diffBadge = `<span class="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[9px] font-bold">ปี พ.ศ. ${yearNum}</span>`;
         }
       } else {
-        const yearsCount = Math.max(1, new Set(activeAll.map(r => getReqYearBE(r))).size);
-        diffBadge = `<span class="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[9px] font-bold">เฉลี่ย ${(caseCount / yearsCount).toFixed(1)} เคส/ปี</span>`;
+        const yCount = Math.max(1, new Set(activeAll.map(r => getReqYearBE(r))).size);
+        diffBadge = `<span class="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[9px] font-bold">เฉลี่ย ${(caseCount / yCount).toFixed(1)} เคส/ปี</span>`;
       }
 
       document.getElementById('stats-kpi-grid').innerHTML = `
@@ -2201,7 +2102,7 @@
         <div class="p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
           <p class="text-[10px] font-semibold text-emerald-800">มูลค่าวัสดุรวม</p>
           <p class="text-base sm:text-lg font-extrabold text-emerald-700 leading-tight mt-0.5">${totalBaht.toLocaleString('th-TH')}</p>
-          <span class="inline-block mt-1 text-[9px] text-emerald-700 font-semibold">บาท (เฉลี่ย ${caseCount ? Math.round(totalBaht / caseCount).toLocaleString('th-TH') : 0} บ./เคส)</span>
+          <span class="inline-block mt-1 text-[9px] text-emerald-700 font-semibold">เฉลี่ย ${caseCount ? Math.round(totalBaht / caseCount).toLocaleString('th-TH') : 0} บ./เคส</span>
         </div>
         <div class="p-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-center">
           <p class="text-[10px] font-semibold text-amber-800">ซ่อมบ่อยสุด</p>
@@ -2227,17 +2128,17 @@
         const maxM = Math.max(1, ...mCounts);
         chartEl.innerHTML = `<div class="grid grid-cols-12 gap-1 items-end h-28 pt-3">${mCounts.map((c, idx) => {
           const hPct = c > 0 ? Math.max(16, Math.round((c / maxM) * 100)) : 5;
-          const barColor = c > 0 ? 'bg-gradient-to-t from-sky-600 to-cyan-400 hover:from-sky-700 hover:to-cyan-500' : 'bg-slate-200';
+          const barColor = c > 0 ? 'bg-gradient-to-t from-sky-600 to-cyan-400' : 'bg-slate-200';
           return `
             <button type="button" onclick="toast('${THAI_MONTHS_SHORT[idx]} ${yearNum}: ซ่อม ${c} เคส (มูลค่า ${mCosts[idx].toLocaleString('th-TH')} บาท)')" class="flex flex-col items-center justify-end h-full focus:outline-none">
               <span class="text-[9px] font-extrabold ${c > 0 ? 'text-sky-700' : 'text-transparent'} leading-none mb-1">${c}</span>
-              <div class="w-full max-w-[20px] rounded-t-md transition-all ${barColor}" style="height:${hPct}%"></div>
+              <div class="w-full max-w-[20px] rounded-t-md ${barColor}" style="height:${hPct}%"></div>
               <span class="text-[9px] font-semibold text-slate-500 mt-1 leading-none">${THAI_MONTHS_SHORT[idx]}</span>
             </button>`;
         }).join('')}</div>`;
       } else {
         chartTitle.textContent = 'เปรียบเทียบจำนวนเคสซ่อมแต่ละปี พ.ศ.';
-        chartSub.textContent = 'กดที่แท่งปีเพื่อเจาะดูรายเดือน';
+        chartSub.textContent = 'กดที่แท่งปีเพื่อดูรายเดือน';
         const years = Array.from(new Set(activeAll.map(r => getReqYearBE(r)))).sort((a, b) => a - b);
         const yData = years.map(y => {
           const sub = activeAll.filter(r => getReqYearBE(r) === y);
@@ -2285,13 +2186,13 @@
         ? bEntries.map(([b, c]) => `<span class="px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-[10px] font-bold text-emerald-800">${escapeHtml(b)}: ${c}</span>`).join('')
         : '<span class="text-[10px] text-slate-400">ยังไม่มีรายการ</span>';
 
-      const docSet = new Set(list.map(r => r.Doc_No));
+      const validDocNos = new Set(list.map(r => r.Doc_No));
       const itemMap = {};
       state.reqItems.forEach(it => {
-        if (!docSet.has(it.Doc_No)) return;
+        if (!validDocNos.has(it.Doc_No)) return;
         const net = Math.max(0, Number(it.Qty_Issued || 0) - Number(it.Qty_Returned_Good || 0));
         if (net <= 0) return;
-        if (!itemMap[it.SKU]) itemMap[it.SKU] = { name: it.Item_Name, qty: 0, unit: it.Unit || 'ชิ้น' };
+        if (!itemMap[it.SKU]) itemMap[it.SKU] = { name: it.Item_Name, qty: 0, unit: it.Unit || '' };
         itemMap[it.SKU].qty += net;
       });
       const top3 = Object.values(itemMap).sort((a, b) => b.qty - a.qty).slice(0, 3);
@@ -2304,71 +2205,104 @@
         : '<p class="text-[10px] text-slate-400">ยังไม่มีรายการเบิกวัสดุ</p>';
     }
 
+    function statusBadgeClass(status) {
+      const st = String(status || '').toUpperCase();
+      if (st === 'VOIDED' || st === 'REJECTED' || st.includes('ยกเลิก')) return 'bg-rose-100 text-rose-700';
+      if (st === 'PENDING_APPROVAL' || st.includes('รอ')) return 'bg-amber-100 text-amber-800';
+      return 'bg-emerald-100 text-emerald-700';
+    }
+
     function renderHistoryList() {
       const yearVal = document.getElementById('his-year-select')?.value || String(CURRENT_YEAR_BE);
       renderAnnualStats(yearVal);
 
-      const village = document.getElementById('his-village-select')?.value || 'ALL';
-      const q = (document.getElementById('his-search')?.value || '').toLowerCase().trim();
+      const village = document.getElementById('his-village-select').value;
+      const q = (document.getElementById('his-search').value || '').toLowerCase().trim();
 
       const rows = state.requisitions.filter(r => {
         if (yearVal !== 'ALL' && getReqYearBE(r) !== Number(yearVal)) return false;
         if (village !== 'ALL' && !String(r.Location_Text || '').includes(village)) return false;
         if (!q) return true;
-        const itemsTxt = state.reqItems.filter(it => it.Doc_No === r.Doc_No).map(i => i.Item_Name).join(' ');
-        return (`${r.Doc_No} ${r.Location_Text} ${r.Requester_Name} ${r.Work_Order} ${r.Budget_Code} ${itemsTxt}`).toLowerCase().includes(q);
+        const itTxt = state.reqItems.filter(it => it.Doc_No === r.Doc_No).map(i => i.Item_Name).join(' ');
+        return (`${r.Doc_No} ${r.Location_Text || ''} ${r.Requester_Name || ''} ${r.Work_Order || ''} ${itTxt}`).toLowerCase().includes(q);
       });
 
       document.getElementById('his-count-badge').textContent = rows.length;
+
       document.getElementById('his-list').innerHTML = rows.map(r => {
         const items = state.reqItems.filter(it => it.Doc_No === r.Doc_No);
-        const stColor = isReqCancelled(r)
-          ? 'bg-rose-50 text-rose-600'
-          : String(r.Status || '').toUpperCase() === 'PENDING_APPROVAL'
-            ? 'bg-amber-50 text-amber-700'
-            : 'bg-emerald-50 text-emerald-700';
-
+        const photos = getDocPhotos(r);
         return `
           <div class="sw-card p-3.5 space-y-2 text-xs">
             <div class="flex justify-between items-start gap-2">
-              <div>
+              <div class="min-w-0">
                 <p class="font-extrabold text-sm text-slate-800">${escapeHtml(r.Doc_No)}</p>
-                <p class="text-[11px] text-slate-500">${escapeHtml(r.Created_At)} · ${escapeHtml(r.Requester_Name || '-')}</p>
+                <p class="text-[11px] text-slate-500">${escapeHtml(r.Created_At || '')} · ${escapeHtml(r.Requester_Name || '')}</p>
               </div>
-              <span class="px-2.5 py-0.5 rounded-full font-bold text-[10px] ${stColor}">${escapeHtml(r.Status || 'เบิกสำเร็จ')}</span>
+              <span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${statusBadgeClass(r.Status)}">${escapeHtml(r.Status || 'เบิกสำเร็จ')}</span>
             </div>
-            <p class="text-slate-700 font-semibold">📍 ${escapeHtml(r.Location_Text || '-')}</p>
-            ${r.Work_Order ? `<p class="text-[11px] text-sky-800">📞 ผู้แจ้ง: <b>${escapeHtml(r.Work_Order)}</b></p>` : ''}
-            <div class="bg-slate-50 rounded-xl p-2.5 space-y-1 border border-slate-100">
+            <p class="text-slate-700 font-medium">📍 ${escapeHtml(r.Location_Text || '-')}</p>
+            ${r.Work_Order ? `<p class="text-[11px] text-slate-500">📞 ผู้แจ้ง: ${escapeHtml(r.Work_Order)}</p>` : ''}
+            <div class="bg-slate-50 rounded-xl p-2 space-y-1 border border-slate-100">
               ${items.map(it => {
                 const issued = Number(it.Qty_Issued || 0);
                 const ret = Number(it.Qty_Returned_Good || 0) + Number(it.Qty_Returned_Scrap || 0);
                 const net = Math.max(0, issued - ret);
                 return `<div class="flex justify-between gap-2">
-                  <span class="truncate">${escapeHtml(it.Item_Name)}</span>
-                  <span class="shrink-0 font-semibold text-slate-700">เบิก ${issued}${ret > 0 ? ` · คืน ${ret} · <b class="text-emerald-700">ใช้ ${net}</b>` : ''} ${escapeHtml(it.Unit || '')}</span>
+                  <span class="truncate text-slate-700">${escapeHtml(it.Item_Name)}</span>
+                  <span class="shrink-0 font-bold text-slate-800">เบิก ${issued}${ret > 0 ? ` · คืน ${ret} · ใช้ ${net}` : ''} ${escapeHtml(it.Unit || '')}</span>
                 </div>`;
-              }).join('') || '<p class="text-slate-400">ไม่มีรายละเอียดรายการ</p>'}
+              }).join('') || '<p class="text-slate-400">ไม่มีรายการย่อย</p>'}
             </div>
             <div class="flex flex-wrap items-center gap-1.5 pt-1">
-              <button type="button" onclick="openPdfModal('${escapeJs(r.Doc_No)}')" class="sw-btn-add px-3 py-1.5 rounded-xl text-white font-bold">📄 ใบเบิก A4/PDF</button>
-              ${!isReqCancelled(r) ? `<button type="button" onclick="openAfterPhotoModal('${escapeJs(r.Doc_No)}')" class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold">📷 แนบรูปซ่อมเสร็จ</button>` : ''}
-              ${r.Photo_After_Url ? `<a href="${escapeHtml(r.Photo_After_Url)}" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">🖼️ ดูรูปปิดงาน</a>` : ''}
+              <button type="button" onclick="openPdfModal('${escapeJs(r.Doc_No)}')" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold">📄 ใบเบิก A4/PDF</button>
+              ${!isReqCancelled(r) ? `<button type="button" onclick="openAfterPhotoModal('${escapeJs(r.Doc_No)}')" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold">📷 แนบรูปซ่อมเสร็จ${photos.length ? ` (${photos.length})` : ''}</button>` : ''}
+              ${photos.map((p, idx) => `<button type="button" onclick="openDocPhotoZoom('${escapeJs(r.Doc_No)}', ${idx})" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">🖼️ รูป ${idx + 1}</button>`).join('')}
             </div>
           </div>`;
-      }).join('') || '<div class="sw-card p-6 text-center text-xs text-slate-400 lg:col-span-2">ไม่พบประวัติการเบิกตามเงื่อนไข</div>';
+      }).join('') || '<p class="col-span-full text-center text-xs text-slate-400 py-8">ไม่พบรายการใบเบิกตามเงื่อนไข</p>';
+    }
+
+    function getDocPhotos(r) {
+      const local = state.localPhotoCache[r.Doc_No] || [];
+      if (local.length) return local.map(u => ({ display: u, orig: '' }));
+      const rawUrls = [r.Photo_After_Url, r.Photo_After_2_Url, r.Photo_Before_Url].filter(Boolean);
+      const unique = Array.from(new Set(rawUrls));
+      return unique.map(u => ({ display: toDisplayableImageUrl(u), orig: u }));
+    }
+
+    function openDocPhotoZoom(docNo, idx) {
+      const r = state.requisitions.find(x => x.Doc_No === docNo);
+      if (!r) return;
+      const photos = getDocPhotos(r);
+      const p = photos[idx];
+      if (!p) return;
+      openPhotoZoom(`ภาพถ่ายใบเบิก ${docNo} (รูปที่ ${idx + 1})`, p.display, p.orig);
+    }
+
+    function openPhotoZoom(title, displayUrl, origUrl) {
+      document.getElementById('zoom-title').textContent = title || 'ภาพขยาย';
+      document.getElementById('zoom-img').src = displayUrl;
+      const link = document.getElementById('zoom-open-link');
+      if (origUrl && !origUrl.startsWith('data:')) {
+        link.href = origUrl;
+        link.classList.remove('hidden');
+      } else {
+        link.classList.add('hidden');
+      }
+      document.getElementById('photo-zoom-modal').classList.remove('hidden');
     }
 
     function exportHistoryCsv() {
       const yearVal = document.getElementById('his-year-select')?.value || 'ALL';
       const list = yearVal === 'ALL' ? state.requisitions : state.requisitions.filter(r => getReqYearBE(r) === Number(yearVal));
-      const rows = ['ปี พ.ศ.,เลขที่ใบเบิก,วันที่,ผู้เบิก,สถานที่/จุดซ่อม,ผู้แจ้งซ่อม/เบอร์โทร,หมวดงาน,สถานะ,มูลค่า(บาท)'].concat(
+      const rows = ['ปี พ.ศ.,เลขที่ใบเบิก,วันที่,ผู้เบิก,จุดซ่อม,ผู้แจ้งซ่อม,หมวดงาน,สถานะ,มูลค่า(บาท)'].concat(
         list.map(r => [
-          getReqYearBE(r), r.Doc_No, r.Created_At, r.Requester_Name, r.Location_Text, r.Work_Order, r.Budget_Code, r.Status, Number(r.Material_Total_Baht || 0)
+          getReqYearBE(r), r.Doc_No, r.Created_At, r.Requester_Name, r.Location_Text, r.Work_Order, r.Budget_Code, r.Status, r.Material_Total_Baht || 0
         ].map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(','))
       );
       downloadCsv(rows.join('\n'), `PVC_History_DonTro_${yearVal}.csv`);
-      toast('📥 ส่งออกไฟล์ประวัติการเบิก CSV เรียบร้อย');
+      toast('📥 ส่งออกประวัติการเบิก CSV เรียบร้อย');
     }
 
     function exportAnnualStatsCsv() {
@@ -2383,26 +2317,44 @@
         rows.push(`${y},${sub.length},${cost},${mCounts.join(',')}`);
       });
       downloadCsv(rows.join('\n'), 'PVC_Annual_Repair_Stats_DonTro.csv');
-      toast('📊 ส่งออกไฟล์สรุปสถิติการซ่อมรายปี CSV เรียบร้อย');
+      toast('📊 ส่งออกสรุปสถิติการซ่อมรายปี CSV เรียบร้อย');
     }
 
     // =========================================================================
-    // 10. A4 PRINT / PDF MODAL & ATTACH AFTER PHOTO MODAL
+    // 11. OFFICIAL A4 REQUISITION FORM MODAL ("ใบเบิกวัสดุ (กองช่าง)")
     // =========================================================================
-    function toDisplayableImageUrl(url) {
-      const raw = String(url || '').trim();
-      if (!raw) return '';
-      if (raw.startsWith('data:image/')) return raw;
-      const m1 = raw.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-      if (m1) return `https://drive.google.com/thumbnail?id=${m1[1]}&sz=w1200`;
-      const m2 = raw.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-      if (m2) return `https://drive.google.com/thumbnail?id=${m2[1]}&sz=w1200`;
-      return raw;
+    function parseThaiDateParts(r) {
+      const raw = String(r.Created_At || '').trim();
+      let day = '', monthIdx = -1, yearBE = getReqYearBE(r);
+      const m = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (m) {
+        day = String(Number(m[1]));
+        monthIdx = Number(m[2]) - 1;
+        const y = Number(m[3]);
+        yearBE = y < 2400 ? y + 543 : y;
+      } else {
+        const d = getReqDateObj(r);
+        if (d) {
+          day = String(d.getDate());
+          monthIdx = d.getMonth();
+          yearBE = d.getFullYear() + 543;
+        }
+      }
+      return {
+        day: day || '........',
+        month: (monthIdx >= 0 && monthIdx < 12) ? THAI_MONTHS_FULL[monthIdx] : '........................',
+        yearBE: yearBE || CURRENT_YEAR_BE
+      };
+    }
+
+    function refreshPdfModal() {
+      if (state.currentPdfDocNo) openPdfModal(state.currentPdfDocNo);
     }
 
     function openPdfModal(docNo) {
       const r = state.requisitions.find(x => x.Doc_No === docNo);
       if (!r) return toast('ไม่พบข้อมูลใบเบิก ' + docNo, true);
+      state.currentPdfDocNo = docNo;
       const items = state.reqItems.filter(it => it.Doc_No === docNo);
 
       const driveLink = document.getElementById('pdf-drive-link');
@@ -2413,110 +2365,174 @@
         driveLink.classList.add('hidden');
       }
 
-      const localSig = state.localSigCache[docNo] || '';
-      const localPhotos = state.localPhotoCache[docNo] || [];
-      const remotePhotos = Array.from(new Set(
-        [r.Photo_After_Url, r.Photo_After_2_Url, r.Photo_Before_Url]
-          .filter(Boolean)
-          .map(toDisplayableImageUrl)
-      ));
-      const photos = localPhotos.length ? localPhotos : remotePhotos;
+      const includeEvidence = document.getElementById('pdf-include-evidence')?.checked !== false;
+      const dt = parseThaiDateParts(r);
 
-      let photoHtml = '';
-      if (photos.length >= 2) {
-        photoHtml = `
-          <div class="grid grid-cols-2 gap-3">
-            <div class="border border-slate-300 rounded-lg p-2 text-center space-y-1">
-              <p class="text-xs font-semibold text-slate-600">ภาพหลังซ่อมเสร็จ (รูปที่ 1)</p>
-              <img src="${escapeHtml(photos[0])}" class="w-full h-40 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 1" />
+      const matchedUser = state.users.find(u =>
+        (r.Requester_User_ID && u.Line_User_ID === r.Requester_User_ID) ||
+        (r.Requester_Name && u.Full_Name === r.Requester_Name)
+      ) || (state.user && state.user.Full_Name === r.Requester_Name ? state.user : null);
+
+      const requesterName = r.Requester_Name || (matchedUser && matchedUser.Full_Name) || '......................................';
+      const requesterPos = (matchedUser && matchedUser.Position) ? matchedUser.Position : 'พนักงานผลิตน้ำประปา';
+
+      const issuerName = state.config.ISSUER_NAME || OFFICIAL_SIGNERS.issuerName;
+      const issuerTitle = state.config.ISSUER_TITLE || OFFICIAL_SIGNERS.issuerTitle;
+      const approverName = state.config.APPROVER_NAME || OFFICIAL_SIGNERS.approverName;
+      const approverTitle1 = state.config.APPROVER_TITLE_1 || OFFICIAL_SIGNERS.approverTitle1;
+      const approverTitle2 = state.config.APPROVER_TITLE_2 || OFFICIAL_SIGNERS.approverTitle2;
+
+      const minRows = Math.max(7, items.length);
+      const remarkText = [r.Location_Text, r.Note].filter(Boolean).join(' · ');
+      let tableRowsHtml = '';
+      for (let i = 0; i < minRows; i++) {
+        const it = items[i];
+        if (it) {
+          const rowRemark = i === 0 ? remarkText : '';
+          tableRowsHtml += `
+            <tr class="h-8">
+              <td class="border border-slate-900 px-2 py-1 text-center">${i + 1}</td>
+              <td class="border border-slate-900 px-2.5 py-1 text-left">${escapeHtml(it.Item_Name)}</td>
+              <td class="border border-slate-900 px-2 py-1 text-center font-semibold">${Number(it.Qty_Issued || 0)}</td>
+              <td class="border border-slate-900 px-2 py-1 text-center">${escapeHtml(it.Unit || '')}</td>
+              <td class="border border-slate-900 px-2 py-1 text-left text-[12px] leading-snug">${escapeHtml(rowRemark)}</td>
+            </tr>`;
+        } else {
+          tableRowsHtml += `
+            <tr class="h-8">
+              <td class="border border-slate-900 px-2 py-1">&nbsp;</td>
+              <td class="border border-slate-900 px-2.5 py-1">&nbsp;</td>
+              <td class="border border-slate-900 px-2 py-1">&nbsp;</td>
+              <td class="border border-slate-900 px-2 py-1">&nbsp;</td>
+              <td class="border border-slate-900 px-2 py-1">&nbsp;</td>
+            </tr>`;
+        }
+      }
+
+      const localSig = state.localSigCache[docNo] || '';
+      const docPhotos = getDocPhotos(r);
+
+      let evidenceSectionHtml = '';
+      if (includeEvidence) {
+        let photoHtml = '';
+        if (docPhotos.length >= 2) {
+          photoHtml = `
+            <div class="grid grid-cols-2 gap-3 pt-1">
+              <div class="border border-slate-300 rounded p-1.5 text-center space-y-1">
+                <p class="text-[11px] font-semibold text-slate-600">ภาพหลังซ่อมเสร็จ (รูปที่ 1)</p>
+                <img src="${escapeHtml(docPhotos[0].display)}" class="w-full h-36 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 1" />
+              </div>
+              <div class="border border-slate-300 rounded p-1.5 text-center space-y-1">
+                <p class="text-[11px] font-semibold text-slate-600">ภาพหลังซ่อมเสร็จ (รูปที่ 2)</p>
+                <img src="${escapeHtml(docPhotos[1].display)}" class="w-full h-36 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 2" />
+              </div>
+            </div>`;
+        } else if (docPhotos.length === 1) {
+          photoHtml = `
+            <div class="border border-slate-300 rounded p-1.5 text-center space-y-1 max-w-sm mx-auto pt-1">
+              <p class="text-[11px] font-semibold text-slate-600">ภาพถ่ายหลังซ่อมเสร็จ</p>
+              <img src="${escapeHtml(docPhotos[0].display)}" class="w-full h-40 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ" />
+            </div>`;
+        } else {
+          photoHtml = `<div class="border border-dashed border-slate-300 rounded p-2.5 text-center text-[11px] text-slate-400">(ยังไม่ได้แนบภาพถ่ายหลังซ่อมเสร็จ)</div>`;
+        }
+
+        const gpsStr = (r.Job_Lat && r.Job_Lng) ? `${Number(r.Job_Lat).toFixed(6)}, ${Number(r.Job_Lng).toFixed(6)}` : 'ไม่ได้ระบุพิกัด';
+        evidenceSectionHtml = `
+          <div class="pdf-evidence-block mt-5 pt-3 border-t border-dashed border-slate-400 space-y-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="font-bold text-slate-800">หลักฐานประกอบการซ่อมบำรุง (เพื่อการติดตามจุดซ่อมซ้ำ)</p>
+              <span class="text-[11px] text-slate-600">มูลค่าวัสดุรวม ${Number(r.Material_Total_Baht || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท</span>
             </div>
-            <div class="border border-slate-300 rounded-lg p-2 text-center space-y-1">
-              <p class="text-xs font-semibold text-slate-600">ภาพหลังซ่อมเสร็จ (รูปที่ 2)</p>
-              <img src="${escapeHtml(photos[1])}" class="w-full h-40 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 2" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-[12px] text-slate-700">
+              <p><b>จุดซ่อม / สถานที่:</b> ${escapeHtml(r.Location_Text || '-')}</p>
+              <p><b>พิกัด GPS:</b> ${escapeHtml(gpsStr)}</p>
+              <p><b>ผู้แจ้งซ่อม / เบอร์โทร:</b> ${escapeHtml(r.Work_Order || '-')}</p>
+              <p><b>หมวดงาน:</b> ${escapeHtml(r.Budget_Code || 'ซ่อมบำรุงปกติ')}</p>
             </div>
+            ${photoHtml}
           </div>`;
-      } else if (photos.length === 1) {
-        photoHtml = `
-          <div class="border border-slate-300 rounded-lg p-2 text-center space-y-1 max-w-md mx-auto">
-            <p class="text-xs font-semibold text-slate-600">ภาพถ่ายหลังซ่อมเสร็จ</p>
-            <img src="${escapeHtml(photos[0])}" class="w-full h-44 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ" />
-          </div>`;
-      } else {
-        photoHtml = `<div class="border border-dashed border-slate-300 rounded-lg p-4 text-center text-xs text-slate-400">(ยังไม่ได้แนบภาพถ่ายหลังซ่อมเสร็จ)</div>`;
       }
 
       document.getElementById('pdf-print-sheet').innerHTML = `
-        <div class="text-center border-b-2 border-slate-800 pb-3">
-          <p class="text-lg font-bold">ใบเบิกวัสดุและอุปกรณ์ประปา</p>
-          <p class="text-sm font-semibold text-slate-700">กองช่าง เทศบาลตำบลดอนตรอ อำเภอเฉลิมพระเกียรติ จังหวัดนครศรีธรรมราช</p>
+        <div class="flex justify-end text-sm">
+          <p>เลขที่ <span class="official-dots font-semibold min-w-[115px] text-center">${escapeHtml(r.Doc_No)}</span> / <span class="official-dots font-semibold min-w-[46px] text-center">${escapeHtml(dt.yearBE)}</span></p>
         </div>
 
-        <div class="grid grid-cols-2 gap-y-1.5 gap-x-4 text-xs sm:text-sm">
-          <p><b>เลขที่ใบเบิก:</b> ${escapeHtml(r.Doc_No)}</p>
-          <p><b>วันที่ / เวลา:</b> ${escapeHtml(r.Created_At || '-')}</p>
-          <p><b>ผู้ขอเบิก:</b> ${escapeHtml(r.Requester_Name || '-')}</p>
-          <p><b>หมวดงาน:</b> ${escapeHtml(r.Budget_Code || 'ซ่อมบำรุงปกติ')}</p>
-          <p class="col-span-2"><b>สถานที่ / จุดซ่อม:</b> ${escapeHtml(r.Location_Text || '-')}</p>
-          ${r.Work_Order ? `<p class="col-span-2"><b>ผู้แจ้งซ่อม / เบอร์โทร:</b> ${escapeHtml(r.Work_Order)}</p>` : ''}
+        <div class="text-center pt-1 pb-2">
+          <p class="text-xl font-bold underline underline-offset-4 tracking-wide">ใบเบิกวัสดุ (กองช่าง)</p>
         </div>
 
-        <table class="w-full border-collapse border border-slate-400 text-xs sm:text-sm">
-          <thead class="bg-slate-100">
-            <tr>
-              <th class="border border-slate-400 px-2 py-1.5 w-10">ที่</th>
-              <th class="border border-slate-400 px-2 py-1.5 text-left">รายการวัสดุ / อุปกรณ์</th>
-              <th class="border border-slate-400 px-2 py-1.5 w-16">จำนวน</th>
-              <th class="border border-slate-400 px-2 py-1.5 w-16">หน่วย</th>
-              <th class="border border-slate-400 px-2 py-1.5 w-24 text-right">มูลค่า (บาท)</th>
+        <div class="flex justify-end text-sm pt-1">
+          <p>
+            วันที่ <span class="official-dots min-w-[42px] text-center">${escapeHtml(dt.day)}</span>
+            เดือน <span class="official-dots min-w-[100px] text-center">${escapeHtml(dt.month)}</span>
+            พ.ศ. <span class="official-dots min-w-[54px] text-center">${escapeHtml(dt.yearBE)}</span>
+          </p>
+        </div>
+
+        <div class="space-y-1 text-sm pt-1">
+          <p><b class="inline-block w-12">เรื่อง</b> ขออนุมัติเบิกวัสดุ</p>
+          <p><b class="inline-block w-12">เรียน</b> ผู้อำนวยการกองช่าง</p>
+        </div>
+
+        <div class="text-sm leading-7 pt-1">
+          <p class="indent-12">
+            ตามที่ <span class="official-dots font-semibold min-w-[180px] text-center">${escapeHtml(requesterName)}</span>
+            ตำแหน่ง <span class="official-dots font-semibold min-w-[170px] text-center">${escapeHtml(requesterPos)}</span>
+          </p>
+          <p>มีความประสงค์ขอเบิกวัสดุของใช้เทศบาลตำบลดอนตรอเพื่อใช้ในราชการ ดังต่อไปนี้ .-</p>
+        </div>
+
+        <table class="w-full border-collapse border border-slate-900 text-sm">
+          <thead>
+            <tr class="h-10 font-bold">
+              <th class="border border-slate-900 px-2 py-1.5 w-16 text-center">ลำดับที่</th>
+              <th class="border border-slate-900 px-2 py-1.5 text-center">รายการ</th>
+              <th class="border border-slate-900 px-2 py-1.5 w-16 text-center">จำนวน</th>
+              <th class="border border-slate-900 px-2 py-1.5 w-16 text-center">หน่วย</th>
+              <th class="border border-slate-900 px-2 py-1.5 w-44 text-center">หมายเหตุ</th>
             </tr>
           </thead>
           <tbody>
-            ${items.map((it, i) => `
-              <tr>
-                <td class="border border-slate-400 px-2 py-1.5 text-center">${i + 1}</td>
-                <td class="border border-slate-400 px-2 py-1.5">${escapeHtml(it.Item_Name)}</td>
-                <td class="border border-slate-400 px-2 py-1.5 text-center font-semibold">${Number(it.Qty_Issued || 0)}</td>
-                <td class="border border-slate-400 px-2 py-1.5 text-center">${escapeHtml(it.Unit || '')}</td>
-                <td class="border border-slate-400 px-2 py-1.5 text-right">${(Number(it.Qty_Issued || 0) * Number(it.Unit_Cost || 0)).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
-              </tr>
-            `).join('')}
-            <tr class="bg-slate-50 font-bold">
-              <td colspan="4" class="border border-slate-400 px-2 py-1.5 text-right">รวมมูลค่าทั้งสิ้น</td>
-              <td class="border border-slate-400 px-2 py-1.5 text-right">${Number(r.Material_Total_Baht || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</td>
-            </tr>
+            ${tableRowsHtml}
           </tbody>
         </table>
 
-        <div class="space-y-1.5">
-          <p class="text-xs sm:text-sm font-bold">ภาพถ่ายประกอบการซ่อมบำรุง</p>
-          ${photoHtml}
+        <div class="pt-7 space-y-6 text-sm">
+          <div class="grid grid-cols-2 gap-6 text-center items-end">
+            <div class="space-y-1">
+              <div class="h-11 flex items-end justify-center">
+                ${localSig ? `<img src="${localSig}" class="h-11 object-contain" alt="ลายเซ็นผู้เบิก" />` : ''}
+              </div>
+              <p>(ลงชื่อ)....................................................ผู้เบิก</p>
+              <p>(${escapeHtml(requesterName)})</p>
+              <p>${escapeHtml(requesterPos)}</p>
+            </div>
+            <div class="space-y-1">
+              <div class="h-11"></div>
+              <p>(ลงชื่อ)....................................................ผู้จ่าย</p>
+              <p>(${escapeHtml(issuerName)})</p>
+              <p>${escapeHtml(issuerTitle)}</p>
+            </div>
+          </div>
+
+          <div class="text-center space-y-1 pt-2">
+            <p>(ลงชื่อ)....................................................สั่งจ่ายผู้จ่าย</p>
+            <p>(${escapeHtml(approverName)})</p>
+            <p>${escapeHtml(approverTitle1)}</p>
+            <p>${escapeHtml(approverTitle2)}</p>
+          </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-3 pt-5 text-center text-xs">
-          <div class="space-y-1">
-            ${localSig
-              ? `<img src="${localSig}" class="h-12 mx-auto object-contain" alt="ลายเซ็นผู้เบิก" />`
-              : `<div class="h-10"></div><p>ลงชื่อ......................................</p>`}
-            <p>( ${escapeHtml(r.Requester_Name || '......................................')} )</p>
-            <p class="font-semibold text-slate-700">ผู้ขอเบิก</p>
-          </div>
-          <div class="space-y-1">
-            <div class="h-10"></div>
-            <p>ลงชื่อ......................................</p>
-            <p>(......................................)</p>
-            <p class="font-semibold text-slate-700">ผู้จ่ายพัสดุ</p>
-          </div>
-          <div class="space-y-1">
-            <div class="h-10"></div>
-            <p>ลงชื่อ......................................</p>
-            <p>(......................................)</p>
-            <p class="font-semibold text-slate-700">ผู้อนุมัติ</p>
-          </div>
-        </div>
+        ${evidenceSectionHtml}
       `;
       document.getElementById('pdf-modal').classList.remove('hidden');
     }
 
+    // =========================================================================
+    // 12. ATTACH AFTER PHOTO MODAL (BACKEND ACTION: attachAfterPhoto)
+    // =========================================================================
     function openAfterPhotoModal(docNo) {
       state.modalPhotoDocNo = docNo;
       state.modalPhotoBase64 = '';
@@ -2526,19 +2542,18 @@
     }
 
     async function handleModalAfterPhoto(ev) {
-      const file = ev.target.files && ev.target.files[0];
+      const file = (ev.target.files || [])[0];
       ev.target.value = '';
       if (!file) return;
-      setLoading('กำลังย่อภาพและประทับลายน้ำ...');
       try {
-        const dataUrl = await compressAndWatermarkFile(file, `ปิดงาน ${state.modalPhotoDocNo}`);
-        state.modalPhotoBase64 = dataUrl;
-        document.getElementById('ap-preview-img').src = dataUrl;
-        document.getElementById('ap-preview-meta').textContent = 'พร้อมอัปโหลดเข้า Google Drive';
+        const res = await compressAndWatermarkFile(file, `ปิดงาน ${state.modalPhotoDocNo}`);
+        state.modalPhotoBase64 = res.dataUrl;
+        document.getElementById('ap-preview-img').src = res.dataUrl;
+        document.getElementById('ap-preview-meta').textContent = `พร้อมอัปโหลด (${res.sizeKb} KB)`;
         document.getElementById('ap-preview-wrap').classList.remove('hidden');
       } catch (err) {
-        toast(err.message || 'ประมวลผลรูปภาพไม่สำเร็จ', true);
-      } finally { hideLoading(); }
+        toast(err.message, true);
+      }
     }
 
     function clearModalAfterPhoto() {
@@ -2550,66 +2565,50 @@
       if (!state.modalPhotoDocNo || !state.modalPhotoBase64) {
         return toast('กรุณาถ่ายหรือเลือกรูปซ่อมเสร็จก่อน', true);
       }
-      setLoading('กำลังอัปโหลดรูปซ่อมเสร็จเข้า Google Drive...');
+
+      const docNo = state.modalPhotoDocNo;
+      const base64 = state.modalPhotoBase64;
+      setLoading('กำลังอัปโหลดรูปซ่อมเสร็จ...', 'บันทึกเข้า Google Drive และอัปเดตใบเบิก');
+
       try {
-        // ใช้ชื่อคำสั่ง attachAfterPhoto ตามหลังบ้าน GAS (พร้อมลองคำสั่งสำรองกรณีตั้งชื่อต่างกัน)
-        const actionCandidates = ['attachAfterPhoto', 'attachPhoto', 'saveAfterPhoto', 'afterPhoto', 'uploadPhoto'];
-        let res = null;
-        for (const act of actionCandidates) {
-          res = await apiCall({
-            action: act,
-            userId: state.userId,
-            docNo: state.modalPhotoDocNo,
-            photoAfterBase64: state.modalPhotoBase64,
-            photoBase64: state.modalPhotoBase64,
-            afterPhotoBase64: state.modalPhotoBase64,
-            imageBase64: state.modalPhotoBase64,
-            jobLat: state.gps ? state.gps.lat : '',
-            jobLng: state.gps ? state.gps.lng : ''
-          });
-          if (res.status === 'success') break;
-          if (!String(res.message || '').includes('ไม่พบคำสั่ง')) break;
-        }
-        if (!res || res.status !== 'success') {
-          throw new Error((res && res.message) || 'อัปโหลดรูปไม่สำเร็จ');
+        const payload = { docNo, photoBase64: base64, photoAfterBase64: base64 };
+        try {
+          await apiCall('attachAfterPhoto', payload);
+        } catch (err) {
+          if (String(err.message || '').includes('ไม่พบคำสั่ง')) {
+            await apiCall('uploadAfterPhoto', payload);
+          } else {
+            throw err;
+          }
         }
 
-        const docNo = state.modalPhotoDocNo;
-        if (!state.localPhotoCache[docNo]) state.localPhotoCache[docNo] = [];
-        state.localPhotoCache[docNo].push(state.modalPhotoBase64);
+        const prevLocal = state.localPhotoCache[docNo] || [];
+        state.localPhotoCache[docNo] = [...prevLocal, base64].slice(-2);
+
         closeModal('after-photo-modal');
-        toast('✅ อัปโหลดรูปซ่อมเสร็จเรียบร้อย');
-        await reloadAll(true);
+        await reloadAll(false);
+        hideLoading();
+        toast(`✅ อัปโหลดรูปซ่อมเสร็จเข้าใบเบิก ${docNo} เรียบร้อยแล้ว`);
         openPdfModal(docNo);
       } catch (err) {
-        toast(err.message || 'อัปโหลดรูปไม่สำเร็จ', true);
-      } finally { hideLoading(); }
-    }
-
-    function openPhotoZoom(title, src, openLink) {
-      document.getElementById('zoom-title').textContent = title || 'ภาพขยาย';
-      document.getElementById('zoom-img').src = src;
-      const a = document.getElementById('zoom-open-link');
-      if (openLink) {
-        a.href = openLink;
-        a.classList.remove('hidden');
-      } else {
-        a.classList.add('hidden');
+        hideLoading();
+        toast(err.message, true);
       }
-      document.getElementById('photo-zoom-modal').classList.remove('hidden');
     }
 
     // =========================================================================
-    // 11. ADMIN PANEL (RECEIVE / LEDGER & VOID / DON TRO MAP / USERS / SETTINGS)
+    // 13. ADMIN PANEL (RECEIVE / LEDGER & VOID / DON TRO MAP / USERS)
     // =========================================================================
     function openAdminModal() {
-      if (!state.user || state.user.Role !== 'Admin') return toast('เฉพาะผู้ดูแลระบบเท่านั้น', true);
+      if (!state.isAdmin) return toast('เฉพาะผู้ดูแลระบบเท่านั้น', true);
       document.getElementById('admin-modal').classList.remove('hidden');
       switchAdminTab('receive');
     }
 
     function switchAdminTab(sub) {
       document.querySelectorAll('.admin-sub').forEach(el => el.classList.add('hidden'));
+      document.getElementById('ap-' + sub)?.classList.remove('hidden');
+
       ['receive', 'ledger', 'map', 'users'].forEach(k => {
         const b = document.getElementById('atab-' + k);
         if (!b) return;
@@ -2617,11 +2616,10 @@
           ? 'py-2 px-1 rounded-xl bg-sky-600 text-white'
           : 'py-2 px-1 rounded-xl text-slate-600 hover:bg-slate-100';
       });
-      document.getElementById('ap-' + sub)?.classList.remove('hidden');
 
       if (sub === 'receive') renderAdminReceive();
       else if (sub === 'ledger') renderAdminLedger();
-      else if (sub === 'map') requestAnimationFrame(renderAdminMap);
+      else if (sub === 'map') setTimeout(renderAdminMap, 120);
       else if (sub === 'users') renderAdminUsers();
     }
 
@@ -2634,185 +2632,112 @@
     }
 
     function updateReceivePreview() {
-      const sku = document.getElementById('rec-sku')?.value;
+      const sku = document.getElementById('rec-sku').value;
       const it = state.inventory.find(i => i.SKU === sku);
-      if (!it) return;
-      const qty = Math.max(0, Number(document.getElementById('rec-qty')?.value || 0));
-      const mode = document.getElementById('rec-unit-mode')?.value || 'base';
-      const conv = Math.max(1, Number(it.Conversion_Rate || 1));
-      const add = mode === 'purchase' ? qty * conv : qty;
-      const cur = Number(it.Current_Stock || 0);
-      document.getElementById('rec-preview').textContent = `เพิ่มเข้าคลัง +${add} ${it.Base_Unit || 'ชิ้น'} (ยอดใหม่จะเป็น ${cur + add} ${it.Base_Unit || 'ชิ้น'})`;
+      const pre = document.getElementById('rec-preview');
+      if (!it) { pre.textContent = '-'; return; }
+      const qty = Math.max(0, Number(document.getElementById('rec-qty').value || 0));
+      const mode = document.getElementById('rec-unit-mode').value;
+      const conv = mode === 'purchase' ? Math.max(1, Number(it.Conversion_Rate || 1)) : 1;
+      const add = qty * conv;
+      const nextStock = Number(it.Current_Stock || 0) + add;
+      pre.textContent = `เพิ่มสต็อก +${add} ${it.Base_Unit || ''} → คงเหลือใหม่จะเป็น ${nextStock} ${it.Base_Unit || ''}`;
     }
 
     async function submitReceive() {
-      const sku = document.getElementById('rec-sku')?.value;
-      const qty = Number(document.getElementById('rec-qty')?.value || 0);
-      const unitMode = document.getElementById('rec-unit-mode')?.value || 'base';
-      const unitCost = document.getElementById('rec-cost')?.value.trim();
-      const poNumber = document.getElementById('rec-po')?.value.trim();
-      const note = document.getElementById('rec-note')?.value.trim();
+      const sku = document.getElementById('rec-sku').value;
+      const qty = Number(document.getElementById('rec-qty').value || 0);
+      const unitMode = document.getElementById('rec-unit-mode').value;
+      const unitCost = document.getElementById('rec-cost').value.trim();
+      const poNo = document.getElementById('rec-po').value.trim();
+      const note = document.getElementById('rec-note').value.trim();
 
-      if (!sku || qty <= 0) return toast('กรุณาเลือกอุปกรณ์และระบุจำนวนให้ถูกต้อง', true);
-      setLoading('กำลังบันทึกรับของเข้าคลัง...');
+      if (!sku || qty <= 0) return toast('กรุณาเลือกอุปกรณ์และระบุจำนวนรับเข้า', true);
+      setLoading('กำลังบันทึกรับวัสดุเข้าคลัง...', 'อัปเดตยอดสต็อก');
       try {
-        const res = await apiCall({
-          action: 'receiveStock',
-          userId: state.userId,
-          sku,
-          qty,
-          unitMode,
-          unitCost: unitCost ? Number(unitCost) : '',
-          poNumber,
-          note
-        });
-        if (res.status !== 'success') throw new Error(res.message || 'รับของเข้าไม่สำเร็จ');
+        await apiCall('receiveStock', { sku, qty, unitMode, unitCost: unitCost ? Number(unitCost) : '', poNo, note });
+        document.getElementById('rec-qty').value = 1;
+        document.getElementById('rec-cost').value = '';
         document.getElementById('rec-po').value = '';
         document.getElementById('rec-note').value = '';
-        toast('✅ บันทึกรับของเข้าคลังเรียบร้อยแล้ว');
-        await reloadAll(true);
+        await reloadAll(false);
+        hideLoading();
         renderAdminReceive();
+        toast('✅ บันทึกรับวัสดุเข้าคลังเรียบร้อยแล้ว');
       } catch (err) {
-        toast(err.message || 'รับของเข้าไม่สำเร็จ', true);
-      } finally { hideLoading(); }
+        hideLoading();
+        toast(err.message, true);
+      }
     }
 
     function renderAdminLedger() {
       const voidable = state.requisitions.filter(r => !isReqCancelled(r));
       document.getElementById('void-doc').innerHTML = voidable.map(r =>
-        `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Requester_Name || '')} (${escapeHtml(r.Status || '')})</option>`
+        `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Requester_Name || '')} (${escapeHtml(r.Location_Text || '')})</option>`
       ).join('') || '<option value="">ไม่มีใบเบิกที่ยกเลิกได้</option>';
 
-      document.getElementById('ledger-list').innerHTML = state.ledger.slice(0, 120).map(l => {
+      document.getElementById('ledger-list').innerHTML = state.ledger.slice(0, 80).map(l => {
         const chg = Number(l.Qty_Base_Change || 0);
         return `
-          <div class="py-2 flex justify-between items-center gap-2">
+          <div class="py-2 flex items-center justify-between gap-2">
             <div class="min-w-0">
-              <p class="font-bold text-slate-800 truncate">${escapeHtml(l.Item_Name || l.SKU)}</p>
-              <p class="text-[11px] text-slate-500">${escapeHtml(l.Timestamp)} · ${escapeHtml(l.Tx_Type)} · ${escapeHtml(l.Ref_Doc_No || '-')} · ${escapeHtml(l.Actor_Name || '')}</p>
+              <p class="font-bold text-slate-800 truncate">${escapeHtml(l.Item_Name || l.SKU || '')}</p>
+              <p class="text-[10px] text-slate-500">${escapeHtml(l.Timestamp || '')} · ${escapeHtml(l.Tx_Type || '')} · ${escapeHtml(l.Ref_Doc_No || '')} · ${escapeHtml(l.Actor_Name || '')}</p>
             </div>
             <div class="text-right shrink-0">
               <p class="font-extrabold ${chg >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${chg >= 0 ? '+' : ''}${chg}</p>
-              <p class="text-[10px] text-slate-400">คงเหลือ ${Number(l.Stock_After || 0)}</p>
+              <p class="text-[10px] text-slate-400">เหลือ ${Number(l.Stock_After || 0)}</p>
             </div>
           </div>`;
-      }).join('') || '<p class="text-center text-slate-400 py-4">ยังไม่มีรายการเคลื่อนไหว</p>';
+      }).join('') || '<p class="text-center text-slate-400 py-4">ยังไม่มีประวัติเคลื่อนไหว</p>';
     }
 
     function requestVoidConfirm() {
-      const docNo = document.getElementById('void-doc')?.value;
-      const reason = document.getElementById('void-reason')?.value.trim();
-      if (!docNo || !reason) return toast('กรุณาเลือกใบเบิกและระบุเหตุผลที่ยกเลิก', true);
+      const docNo = document.getElementById('void-doc').value;
+      const reason = document.getElementById('void-reason').value.trim();
+      if (!docNo) return toast('กรุณาเลือกใบเบิกที่ต้องการยกเลิก', true);
+      if (!reason) return toast('กรุณาระบุเหตุผลในการยกเลิก', true);
+
       openConfirmDialog(
         `ยืนยันยกเลิกใบเบิก ${docNo}`,
-        `ระบบจะเปลี่ยนสถานะเป็น VOIDED และคืนยอดวัสดุที่เบิกกลับเข้าสต็อก เหตุผล: "${reason}"`,
-        () => submitVoid(docNo, reason)
+        `ระบบจะเปลี่ยนสถานะเป็นยกเลิกและบวกยอดวัสดุกลับเข้าคลังอัตโนมัติ เหตุผล: "${reason}"`,
+        () => executeVoid(docNo, reason)
       );
     }
 
-    async function submitVoid(docNo, reason) {
-      setLoading('กำลังยกเลิกใบเบิกและคืนสต็อก...');
+    async function executeVoid(docNo, reason) {
+      setLoading('กำลังยกเลิกใบเบิกและคืนสต็อก...', docNo);
       try {
-        const res = await apiCall({ action: 'voidRequisition', userId: state.userId, docNo, reason });
-        if (res.status !== 'success') throw new Error(res.message || 'ยกเลิกใบเบิกไม่สำเร็จ');
+        await apiCall('voidRequisition', { docNo, reason });
         document.getElementById('void-reason').value = '';
-        toast(`✅ ยกเลิกใบเบิก ${docNo} และคืนสต็อกเรียบร้อย`);
-        await reloadAll(true);
+        await reloadAll(false);
+        hideLoading();
         renderAdminLedger();
+        toast(`✅ ยกเลิกใบเบิก ${docNo} และคืนสต็อกเรียบร้อยแล้ว`);
       } catch (err) {
-        toast(err.message || 'ยกเลิกใบเบิกไม่สำเร็จ', true);
-      } finally { hideLoading(); }
+        hideLoading();
+        toast(err.message, true);
+      }
     }
 
     function exportLedgerCsv() {
-      const headers = ['Ledger_ID', 'Timestamp', 'Tx_Type', 'Ref_Doc_No', 'SKU', 'Item_Name', 'Qty_Change', 'Stock_After', 'Actor'];
+      const headers = ['Ledger_ID', 'Timestamp', 'Tx_Type', 'Ref_Doc_No', 'SKU', 'Item_Name', 'Qty_Change', 'Stock_After', 'Actor_Name'];
       const rows = [headers.join(',')].concat(state.ledger.map(l =>
         [l.Ledger_ID, l.Timestamp, l.Tx_Type, l.Ref_Doc_No, l.SKU, l.Item_Name, l.Qty_Base_Change, l.Stock_After, l.Actor_Name]
           .map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')
       ));
       downloadCsv(rows.join('\n'), 'PVC_Ledger_DonTro.csv');
-      toast('📥 ส่งออกบัญชีเคลื่อนไหวพัสดุ CSV เรียบร้อย');
+      toast('📥 ส่งออกบัญชี Ledger CSV เรียบร้อย');
     }
 
-    // ---- แผนที่ Google Maps ล็อกเฉพาะเขตเทศบาลตำบลดอนตรอ ----
-    function loadLeafletOnce() {
-      if (window.L) return Promise.resolve();
-      if (leafletLoadPromise) return leafletLoadPromise;
-      leafletLoadPromise = new Promise((resolve, reject) => {
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-        document.head.appendChild(link);
-
-        const sc = document.createElement('script');
-        sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-        sc.onload = () => resolve();
-        sc.onerror = () => reject(new Error('โหลดไลบรารีแผนที่ไม่สำเร็จ'));
-        document.head.appendChild(sc);
-      });
-      return leafletLoadPromise;
-    }
-
-    async function getDonTroBoundaryGeoJson() {
-      const key = 'pvc_dontro_geojson_v1';
-      try {
-        const saved = JSON.parse(localStorage.getItem(key) || 'null');
-        if (saved && saved.type) return saved;
-      } catch (_) {}
-
-      const queries = [
-        'ตำบลดอนตรอ อำเภอเฉลิมพระเกียรติ นครศรีธรรมราช',
-        'Don Tro, Chaloem Phra Kiat, Nakhon Si Thammarat'
-      ];
-      for (const q of queries) {
-        try {
-          const url = `https://nominatim.openstreetmap.org/search?format=json&polygon_geojson=1&countrycodes=th&limit=1&q=${encodeURIComponent(q)}`;
-          const res = await fetch(url, { headers: { 'Accept-Language': 'th' } });
-          const data = await res.json();
-          if (data && data[0] && data[0].geojson && ['Polygon', 'MultiPolygon'].includes(data[0].geojson.type)) {
-            try { localStorage.setItem(key, JSON.stringify(data[0].geojson)); } catch (_) {}
-            return data[0].geojson;
-          }
-        } catch (_) {}
+    function renderAdminMap() {
+      if (typeof L === 'undefined') {
+        document.getElementById('map-count-text').textContent = 'ไม่สามารถโหลดไลบรารีแผนที่ได้';
+        return;
       }
-      return null;
-    }
-
-    function buildInverseMaskLatLngs(geojson) {
-      const worldRing = [[-90, -180], [-90, 180], [90, 180], [90, -180], [-90, -180]];
-      const holes = [];
-      const toLatLng = ring => ring.map(([lng, lat]) => [lat, lng]);
-      if (geojson.type === 'Polygon' && geojson.coordinates[0]) {
-        holes.push(toLatLng(geojson.coordinates[0]));
-      } else if (geojson.type === 'MultiPolygon') {
-        geojson.coordinates.forEach(poly => {
-          if (poly && poly[0]) holes.push(toLatLng(poly[0]));
-        });
-      }
-      return [worldRing, ...holes];
-    }
-
-    function resetAdminMap() {
-      if (state.leafletMap && state.dontroBounds) {
-        state.leafletMap.fitBounds(state.dontroBounds, { padding: [16, 16] });
-      }
-    }
-
-    async function renderAdminMap() {
-      setLoading('กำลังโหลดแผนที่เขตเทศบาลตำบลดอนตรอ...');
-      try {
-        await loadLeafletOnce();
-      } catch (err) {
-        hideLoading();
-        return toast(err.message || 'โหลดแผนที่ไม่สำเร็จ', true);
-      }
-
-      const geojson = await getDonTroBoundaryGeoJson();
-      hideLoading();
-
-      if (state.leafletMap) {
-        state.leafletMap.remove();
-        state.leafletMap = null;
+      if (state.adminMap) {
+        state.adminMap.remove();
+        state.adminMap = null;
       }
 
       const googleHybrid = L.tileLayer('https://{s}.google.com/vt/lyrs=y&hl=th&x={x}&y={y}&z={z}', {
@@ -2827,134 +2752,117 @@
         maxBoundsViscosity: 1.0,
         bounceAtZoomLimits: true
       });
-      state.leafletMap = map;
+      state.adminMap = map;
 
       L.control.layers({
-        'ดาวเทียม + ถนน (Google)': googleHybrid,
-        'แผนที่ถนน (Google)': googleRoad
+        'ดาวเทียม + ถนน': googleHybrid,
+        'แผนที่ถนน': googleRoad
       }, null, { position: 'topright' }).addTo(map);
 
-      let targetBounds;
-      if (geojson) {
-        L.polygon(buildInverseMaskLatLngs(geojson), {
-          stroke: false, fillColor: '#0f172a', fillOpacity: 0.5, interactive: false
-        }).addTo(map);
-        const boundaryLayer = L.geoJSON(geojson, {
-          style: { color: '#10b981', weight: 3, dashArray: '6, 4', fillOpacity: 0.03 }
-        }).addTo(map);
-        targetBounds = boundaryLayer.getBounds();
-      } else {
-        const worldRing = [[-90, -180], [-90, 180], [90, 180], [90, -180]];
-        L.polygon([worldRing, DONTRO_FALLBACK_POLY], {
-          stroke: false, fillColor: '#0f172a', fillOpacity: 0.5, interactive: false
-        }).addTo(map);
-        const boundary = L.polygon(DONTRO_FALLBACK_POLY, {
-          color: '#10b981', weight: 3, dashArray: '6, 4', fillOpacity: 0.04
-        }).addTo(map);
-        targetBounds = boundary.getBounds();
+      const worldRing = [[-90, -180], [-90, 180], [90, 180], [90, -180]];
+      L.polygon([worldRing, DONTRO_POLYGON], {
+        stroke: false, fillColor: '#0f172a', fillOpacity: 0.5, interactive: false
+      }).addTo(map);
+
+      const boundary = L.polygon(DONTRO_POLYGON, {
+        color: '#38bdf8', weight: 3, dashArray: '6, 4', fillOpacity: 0.04
+      }).addTo(map);
+
+      state.adminMapBounds = boundary.getBounds();
+      const locked = state.adminMapBounds.pad(0.08);
+      map.fitBounds(state.adminMapBounds, { padding: [14, 14] });
+      map.setMaxBounds(locked);
+
+      const whLat = Number(state.config.WAREHOUSE_LAT || 8.1885);
+      const whLng = Number(state.config.WAREHOUSE_LNG || 100.0512);
+      if (whLat && whLng) {
+        L.marker([whLat, whLng]).addTo(map).bindPopup(`🏢 <b>${escapeHtml(state.config.WAREHOUSE_NAME || 'คลังพัสดุ กองช่าง ทต.ดอนตรอ')}</b>`);
       }
 
-      state.dontroBounds = targetBounds;
-      const lockedBounds = targetBounds.pad(0.06);
-      map.fitBounds(targetBounds, { padding: [16, 16] });
-      map.setMaxBounds(lockedBounds);
+      const pts = state.requisitions.filter(r => !isReqCancelled(r) && Number(r.Job_Lat) && Number(r.Job_Lng));
+      document.getElementById('map-count-text').textContent = `พบ ${pts.length} จุดซ่อมที่มีพิกัด GPS`;
 
-      setTimeout(() => {
-        map.invalidateSize();
-        map.fitBounds(targetBounds, { padding: [16, 16] });
-        map.setMinZoom(Math.max(12, map.getBoundsZoom(lockedBounds)));
-      }, 220);
-
-      // หมุดสำนักงาน/คลังพัสดุ
-      const whLat = Number(state.config.WAREHOUSE_LAT);
-      const whLng = Number(state.config.WAREHOUSE_LNG);
-      if (whLat && whLng && lockedBounds.contains([whLat, whLng])) {
-        L.marker([whLat, whLng]).addTo(map)
-          .bindPopup(`🏢 <b>${escapeHtml(state.config.WAREHOUSE_NAME || 'คลังพัสดุ กองช่าง ทต.ดอนตรอ')}</b>`);
-      }
-
-      // หมุดจุดซ่อมในเขต
-      const points = state.requisitions.filter(r => {
-        const lat = Number(r.Job_Lat), lng = Number(r.Job_Lng);
-        return lat && lng && !isReqCancelled(r) && lockedBounds.contains([lat, lng]);
-      });
-      document.getElementById('map-count-text').textContent = `แสดง ${points.length} จุดซ่อมในเขตเทศบาลตำบลดอนตรอ`;
-
-      points.forEach(p => {
+      pts.forEach(p => {
         L.circleMarker([Number(p.Job_Lat), Number(p.Job_Lng)], {
           radius: 8, color: '#ffffff', weight: 2, fillColor: '#ef4444', fillOpacity: 0.92
         }).addTo(map).bindPopup(
           `<div style="font-family:'Noto Sans Thai',sans-serif;font-size:12px;">
-            <b>${escapeHtml(p.Doc_No)}</b><br/>
+            <b>${escapeHtml(p.Doc_No)}</b> (${escapeHtml(p.Created_At || '')})<br/>
             ${escapeHtml(p.Location_Text || '')}<br/>
-            มูลค่า ${Number(p.Material_Total_Baht || 0).toLocaleString('th-TH')} บ.<br/>
-            <button type="button" onclick="openPdfModal('${escapeJs(p.Doc_No)}')" style="margin-top:5px;padding:4px 10px;border-radius:8px;background:#0284c7;color:#fff;font-weight:700;border:none;cursor:pointer;">📄 เปิดใบเบิก PDF</button>
+            <button type="button" onclick="closeModal('admin-modal');openPdfModal('${escapeJs(p.Doc_No)}')" style="margin-top:5px;padding:4px 10px;border-radius:8px;background:#0284c7;color:#fff;font-weight:700;border:none;cursor:pointer;">📄 เปิดใบเบิก PDF</button>
           </div>`
         );
       });
+
+      setTimeout(() => {
+        if (state.adminMap) {
+          state.adminMap.invalidateSize();
+          state.adminMap.fitBounds(state.adminMapBounds, { padding: [14, 14] });
+          state.adminMap.setMinZoom(Math.max(12, state.adminMap.getBoundsZoom(locked)));
+        }
+      }, 220);
     }
 
-    // ---- จัดการผู้ใช้งาน (พร้อมป้องกันลดสิทธิ์ตัวเอง) ----
+    function resetAdminMap() {
+      if (state.adminMap && state.adminMapBounds) {
+        state.adminMap.fitBounds(state.adminMapBounds, { padding: [14, 14] });
+      }
+    }
+
     function renderAdminUsers() {
+      const myUid = state.profile ? state.profile.userId : '';
       document.getElementById('ap-users').innerHTML = state.users.map(u => {
-        const isSelf = u.Line_User_ID === state.userId;
-        const normalizedRole = u.Role === 'Admin' ? 'Admin' : 'ผู้ใช้งาน';
+        const isSelf = u.Line_User_ID === myUid;
         return `
           <div class="sw-card p-3.5 ${u.Status === 'PENDING' ? 'border-l-4 border-l-amber-500' : ''} space-y-2 text-xs">
-            <div class="flex justify-between items-center gap-2">
+            <div class="flex justify-between items-start gap-2">
               <div class="min-w-0">
-                <p class="font-bold text-sm text-slate-800 truncate">${escapeHtml(u.Full_Name || '-')} ${isSelf ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">คุณ</span>' : ''}</p>
-                <p class="text-slate-500">${escapeHtml(u.Position || '-')} · ${escapeHtml(u.Phone || '-')}</p>
+                <p class="font-bold text-sm text-slate-800 truncate">${escapeHtml(u.Full_Name || u.Display_Name || '-')} ${isSelf ? '<span class="text-[10px] text-sky-700">(บัญชีของคุณ)</span>' : ''}</p>
+                <p class="text-[11px] text-slate-500">${escapeHtml(u.Position || '-')} · ${escapeHtml(u.Phone || '-')}</p>
               </div>
-              <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${u.Status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700' : u.Status === 'PENDING' ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-600'}">${escapeHtml(u.Status)}</span>
+              <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${u.Status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : u.Status === 'PENDING' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'}">${escapeHtml(u.Status || '')}</span>
             </div>
             <div class="grid grid-cols-3 gap-2">
-              <select id="ur-${escapeHtml(u.Line_User_ID)}" ${isSelf ? 'disabled' : ''} class="sw-input px-2 py-1.5 text-xs ${isSelf ? 'bg-slate-100 text-slate-400' : ''}">
-                <option value="ผู้ใช้งาน" ${normalizedRole === 'ผู้ใช้งาน' ? 'selected' : ''}>ผู้ใช้งาน</option>
-                <option value="Admin" ${normalizedRole === 'Admin' ? 'selected' : ''}>Admin</option>
+              <select id="ur-${escapeHtml(u.Line_User_ID)}" ${isSelf ? 'disabled' : ''} class="sw-input px-2 py-1.5 text-xs ${isSelf ? 'opacity-60' : ''}">
+                <option value="ช่างเบิก" ${u.Role !== 'Admin' ? 'selected' : ''}>ช่างเบิก</option>
+                <option value="Admin" ${u.Role === 'Admin' ? 'selected' : ''}>Admin</option>
               </select>
-              <select id="us-${escapeHtml(u.Line_User_ID)}" ${isSelf ? 'disabled' : ''} class="sw-input px-2 py-1.5 text-xs ${isSelf ? 'bg-slate-100 text-slate-400' : ''}">
+              <select id="us-${escapeHtml(u.Line_User_ID)}" ${isSelf ? 'disabled' : ''} class="sw-input px-2 py-1.5 text-xs ${isSelf ? 'opacity-60' : ''}">
                 <option value="ACTIVE" ${u.Status === 'ACTIVE' ? 'selected' : ''}>ACTIVE</option>
                 <option value="PENDING" ${u.Status === 'PENDING' ? 'selected' : ''}>PENDING</option>
                 <option value="INACTIVE" ${u.Status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option>
               </select>
-              <button type="button" ${isSelf ? 'disabled' : ''} onclick="saveUserRole('${escapeJs(u.Line_User_ID)}')" class="rounded-xl font-bold text-white ${isSelf ? 'bg-slate-300 cursor-not-allowed' : 'sw-btn-add'}">${isSelf ? 'บัญชีคุณ' : 'บันทึก'}</button>
+              <button type="button" ${isSelf ? 'disabled' : ''} onclick="saveUserRoleStatus('${escapeJs(u.Line_User_ID)}')" class="rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs ${isSelf ? 'opacity-40 cursor-not-allowed' : ''}">บันทึก</button>
             </div>
           </div>`;
-      }).join('') || '<div class="sw-card p-5 text-center text-xs text-slate-400">ยังไม่มีข้อมูลผู้ใช้งาน</div>';
+      }).join('') || '<p class="text-center text-xs text-slate-400 py-6">ไม่มีข้อมูลผู้ใช้งาน</p>';
     }
 
-    async function saveUserRole(targetUserId) {
-      if (targetUserId === state.userId) {
-        return toast('ไม่อนุญาตให้ลดสิทธิ์บัญชีแอดมินของตัวเอง (ใช้ปุ่มสลับมุมมองแทน)', true);
-      }
-      const role = document.getElementById('ur-' + targetUserId)?.value || 'ผู้ใช้งาน';
-      const status = document.getElementById('us-' + targetUserId)?.value || 'ACTIVE';
-      setLoading('กำลังอัปเดตสิทธิ์ผู้ใช้งาน...');
+    async function saveUserRoleStatus(targetUserId) {
+      const role = document.getElementById('ur-' + targetUserId)?.value;
+      const status = document.getElementById('us-' + targetUserId)?.value;
+      setLoading('กำลังบันทึกสิทธิ์ผู้ใช้งาน...', '');
       try {
-        const res = await apiCall({
-          action: 'updateUser',
-          userId: state.userId,
-          targetUserId,
-          role,
-          status
-        });
-        if (res.status !== 'success') throw new Error(res.message || 'อัปเดตสิทธิ์ไม่สำเร็จ');
-        toast('✅ อัปเดตสิทธิ์ผู้ใช้งานเรียบร้อยแล้ว');
-        await reloadAll(true);
+        await apiCall('updateUser', { targetUserId, role, status });
+        await reloadAll(false);
+        hideLoading();
         renderAdminUsers();
+        toast('✅ อัปเดตสิทธิ์ผู้ใช้งานเรียบร้อยแล้ว');
       } catch (err) {
-        toast(err.message || 'อัปเดตสิทธิ์ไม่สำเร็จ', true);
-      } finally { hideLoading(); }
+        hideLoading();
+        toast(err.message, true);
+      }
     }
 
-    // ---- ตั้งค่าระบบ (Settings Modal) ----
+    // =========================================================================
+    // 14. SETTINGS MODAL (ADMIN)
+    // =========================================================================
     function openSettingsModal() {
-      if (!state.user || state.user.Role !== 'Admin') return toast('เฉพาะผู้ดูแลระบบเท่านั้น', true);
-      document.getElementById('cfg-SYSTEM_NAME').value = state.config.SYSTEM_NAME || 'คลังพัสดุ PVC';
+      if (!state.isAdmin) return;
+      document.getElementById('cfg-SYSTEM_NAME').value = state.config.SYSTEM_NAME || 'ระบบเบิกอุปกรณ์ประปา PVC';
       document.getElementById('cfg-WAREHOUSE_NAME').value = state.config.WAREHOUSE_NAME || 'คลังพัสดุ กองช่าง ทต.ดอนตรอ';
-      document.getElementById('cfg-WAREHOUSE_LAT').value = state.config.WAREHOUSE_LAT || '8.188500';
-      document.getElementById('cfg-WAREHOUSE_LNG').value = state.config.WAREHOUSE_LNG || '100.051200';
+      document.getElementById('cfg-WAREHOUSE_LAT').value = state.config.WAREHOUSE_LAT || '';
+      document.getElementById('cfg-WAREHOUSE_LNG').value = state.config.WAREHOUSE_LNG || '';
       document.getElementById('cfg-DRIVE_SHARING_MODE').value = state.config.DRIVE_SHARING_MODE || 'ANYONE_WITH_LINK';
       document.getElementById('settings-modal').classList.remove('hidden');
     }
@@ -2962,7 +2870,7 @@
     function fillDonTroOfficeCoords() {
       document.getElementById('cfg-WAREHOUSE_LAT').value = '8.188500';
       document.getElementById('cfg-WAREHOUSE_LNG').value = '100.051200';
-      toast('ใส่พิกัดสำนักงาน ทต.ดอนตรอแล้ว กดบันทึกการตั้งค่าเพื่อยืนยัน');
+      toast('ใส่พิกัดสำนักงาน ทต.ดอนตรอแล้ว กดบันทึกการตั้งค่าได้เลย');
     }
 
     async function submitConfig() {
@@ -2973,16 +2881,32 @@
         WAREHOUSE_LNG: document.getElementById('cfg-WAREHOUSE_LNG').value.trim(),
         DRIVE_SHARING_MODE: document.getElementById('cfg-DRIVE_SHARING_MODE').value
       };
-      setLoading('กำลังบันทึกการตั้งค่าระบบ...');
+      setLoading('กำลังบันทึกการตั้งค่า...', '');
       try {
-        const res = await apiCall({ action: 'updateConfig', userId: state.userId, updates });
-        if (res.status !== 'success') throw new Error(res.message || 'บันทึกการตั้งค่าไม่สำเร็จ');
+        await apiCall('updateConfig', { updates });
         closeModal('settings-modal');
-        toast('✅ บันทึกการตั้งค่าระบบเรียบร้อย');
-        await reloadAll(true);
+        await reloadAll(false);
+        hideLoading();
+        toast('✅ บันทึกการตั้งค่าระบบเรียบร้อยแล้ว');
       } catch (err) {
-        toast(err.message || 'บันทึกการตั้งค่าไม่สำเร็จ', true);
-      } finally { hideLoading(); }
+        hideLoading();
+        toast(err.message, true);
+      }
+    }
+
+    // =========================================================================
+    // 15. INITIALIZATION & RESIZE HOOKS
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      if (sigPads.withdraw) sigPads.withdraw.resize(true);
+      if (sigPads.ret) sigPads.ret.resize(true);
+      if (state.adminMap) state.adminMap.invalidateSize();
+    });
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootApp);
+    } else {
+      bootApp();
     }
   </script>
 </body>
