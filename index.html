@@ -6,11 +6,12 @@
   <title>คลังพัสดุ PVC — กองช่าง เทศบาลตำบลดอนตรอ</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://static.line-scdn.net" crossorigin />
+  <link rel="preconnect" href="https://script.google.com" crossorigin />
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     /* =========================================================================
        1. SMART WATER THEME STYLES (กองช่าง เทศบาลตำบลดอนตรอ)
@@ -232,7 +233,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.17 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.19 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-900 text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -641,19 +642,19 @@
   <!-- ==================== FIXED BOTTOM NAVIGATION BAR (4 TABS) ==================== -->
   <nav id="bottom-nav" class="bottom-nav hidden px-2.5 pt-2">
     <div class="max-w-xl mx-auto grid grid-cols-4 gap-1.5">
-      <button id="bnav-withdraw" type="button" onclick="switchTab('withdraw')" class="bnav-btn active">
+      <button id="bnav-withdraw" type="button" onclick="switchTab('withdraw', true)" class="bnav-btn active">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
         <span>เบิกอุปกรณ์</span>
       </button>
-      <button id="bnav-return" type="button" onclick="switchTab('return')" class="bnav-btn">
+      <button id="bnav-return" type="button" onclick="switchTab('return', true)" class="bnav-btn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
         <span>คืนของ</span>
       </button>
-      <button id="bnav-stock" type="button" onclick="switchTab('stock')" class="bnav-btn">
+      <button id="bnav-stock" type="button" onclick="switchTab('stock', true)" class="bnav-btn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
         <span>เช็กสต๊อก</span>
       </button>
-      <button id="bnav-history" type="button" onclick="switchTab('history')" class="bnav-btn">
+      <button id="bnav-history" type="button" onclick="switchTab('history', true)" class="bnav-btn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
         <span>ประวัติการเบิก</span>
       </button>
@@ -878,7 +879,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.17';
+    const APP_VERSION = 'v2.19';
     const CURRENT_YEAR_BE = new Date().getFullYear() + 543;
     const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
     const THAI_MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
@@ -895,15 +896,19 @@
       [8.1830, 100.0785], [8.1620, 100.0680], [8.1585, 100.0410],
       [8.1735, 100.0265], [8.1960, 100.0245]
     ];
-
-    const CACHE_KEY = 'pvc_dontro_cache_v217';
-    const BOOT_ACTION_KEY = 'pvc_dontro_boot_action_v217';
+    const CACHE_KEY = 'pvc_dontro_cache_v2';
+    const BOOT_ACTION_KEY = 'pvc_dontro_boot_action_v2';
     const ACTION_CACHE_KEY = 'pvc_dontro_action_map_v2';
     const LOGIN_LOOP_KEY = 'pvc_dontro_liff_login_ts';
     const DRIVE_PHOTOS_CACHE_KEY = 'pvc_dontro_drive_photos_v2';
 
     const state = {
       booted: false,
+      authReady: false,
+      liffReadyPromise: null,
+      initialRoute: { rawTab: '', docNo: '' },
+      userSwitchedTab: false,
+      initialDocOpened: false,
       profile: null,
       idToken: '',
       accessToken: '',
@@ -939,6 +944,7 @@
     let itemFilterTimer = null;
     let stockFilterTimer = null;
     let confirmCallback = null;
+    let leafletLoadPromise = null;
 
     // =========================================================================
     // 2. CORE UTILITIES (UI / STORAGE / ESCAPE / DATES / DRIVE IMAGES)
@@ -1017,26 +1023,6 @@
         .replace(/\r|\n/g, ' ')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
-    }
-
-    function copyText(text) {
-      if (!text) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => toast('คัดลอกแล้ว')).catch(() => fallbackCopy(text));
-      } else {
-        fallbackCopy(text);
-      }
-    }
-
-    function fallbackCopy(text) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); toast('คัดลอกแล้ว'); } catch (_) {}
-      document.body.removeChild(ta);
     }
 
     function downloadCsv(content, filename) {
@@ -1179,7 +1165,6 @@
       let timeStr = '';
 
       if (s) {
-        // ISO timestamp e.g. 2026-12-31T12:45:30.000Z
         if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
           const dt = new Date(s);
           if (!isNaN(dt.getTime())) {
@@ -1513,6 +1498,9 @@
     }
 
     async function apiCall(action, payload = {}, method = 'POST') {
+      if (!state.profile && state.liffReadyPromise) {
+        await state.liffReadyPromise;
+      }
       const uid = state.profile ? state.profile.userId : '';
       const displayName = state.profile ? state.profile.displayName : '';
       const pictureUrl = state.profile ? state.profile.pictureUrl : '';
@@ -1783,7 +1771,7 @@
     }
 
     // =========================================================================
-    // 7. LIFF BOOTSTRAP, GATE SCREENS & AUTH
+    // 7. LIFF BOOTSTRAP, FAST CACHE, RICH MENU ROUTING & AUTH
     // =========================================================================
     function withTimeout(promise, ms, label) {
       let timer;
@@ -1930,67 +1918,262 @@
       `);
     }
 
+    function parseRouteFromUrl() {
+      const params = new URLSearchParams(window.location.search || '');
+      const liffState = params.get('liff.state') || '';
+      if (liffState) {
+        try {
+          let decoded = liffState;
+          try { decoded = decodeURIComponent(liffState); } catch (_) {}
+          const qIdx = decoded.indexOf('?');
+          const stateQs = qIdx >= 0 ? decoded.slice(qIdx + 1) : decoded.replace(/^\/+/, '');
+          if (stateQs.includes('=')) {
+            const sp = new URLSearchParams(stateQs);
+            sp.forEach((v, k) => { if (!params.has(k)) params.set(k, v); });
+          } else if (stateQs && !params.get('tab')) {
+            params.set('tab', stateQs.split('#')[0]);
+          }
+        } catch (_) {}
+      }
+
+      let rawTab = (
+        params.get('tab') ||
+        params.get('page') ||
+        params.get('view') ||
+        params.get('mode') ||
+        params.get('menu') ||
+        ''
+      ).trim().toLowerCase();
+      const docNo = (params.get('doc') || params.get('docNo') || params.get('doc_no') || '').trim();
+
+      if (!rawTab && window.location.hash && !window.location.hash.startsWith('#print=')) {
+        const h = window.location.hash.replace(/^#/, '').trim();
+        if (h.includes('=')) {
+          const hp = new URLSearchParams(h);
+          rawTab = (hp.get('tab') || hp.get('page') || hp.get('view') || '').trim().toLowerCase();
+        } else {
+          rawTab = h.toLowerCase();
+        }
+      }
+      return { rawTab, docNo };
+    }
+
+    function applyInitialRoute(route) {
+      const r = route || state.initialRoute || { rawTab: '', docNo: '' };
+      const t = String(r.rawTab || '').toLowerCase();
+
+      if (t === 'history' || t === 'pdf' || t === 'docs' || t === 'requisitions' || t === 'stats' || t === 'stat') {
+        switchTab('history', false);
+      } else if (t === 'photo' || t === 'after_photo' || t === 'afterphoto' || t === 'close' || t === 'attach' || t === 'attach_photo') {
+        switchTab('history', false);
+        toast('เลือกใบเบิกด้านล่าง แล้วกดปุ่ม "📷 แนบรูปซ่อมเสร็จ" ได้เลย');
+      } else if (t === 'return' || t === 'ret' || t === 'return_items') {
+        switchTab('return', false);
+      } else if (t === 'stock' || t === 'inventory' || t === 'check' || t === 'checkstock') {
+        switchTab('stock', false);
+      } else if (t === 'receive' || t === 'stock_in' || t === 'in') {
+        switchTab('stock', false);
+        if (state.isAdmin && !state.viewAsUser) {
+          document.getElementById('admin-modal')?.classList.remove('hidden');
+          switchAdminTab('receive');
+        }
+      } else if (t === 'ledger' || t === 'void') {
+        switchTab('history', false);
+        if (state.isAdmin && !state.viewAsUser) {
+          document.getElementById('admin-modal')?.classList.remove('hidden');
+          switchAdminTab('ledger');
+        }
+      } else if (t === 'heatmap' || t === 'map') {
+        switchTab('history', false);
+        if (state.isAdmin && !state.viewAsUser) {
+          document.getElementById('admin-modal')?.classList.remove('hidden');
+          switchAdminTab('map');
+        }
+      } else if (t === 'users' || t === 'user') {
+        switchTab('withdraw', false);
+        if (state.isAdmin && !state.viewAsUser) {
+          document.getElementById('admin-modal')?.classList.remove('hidden');
+          switchAdminTab('users');
+        }
+      } else if (t === 'config' || t === 'settings' || t === 'setting') {
+        switchTab('withdraw', false);
+        if (state.isAdmin && !state.viewAsUser) openSettingsModal();
+      } else if (t === 'approve' || t === 'admin') {
+        switchTab('history', false);
+        if (state.isAdmin && !state.viewAsUser) openAdminModal();
+      } else {
+        switchTab('withdraw', false);
+      }
+
+      if (r.docNo && !state.initialDocOpened && state.requisitions.some(x => x.Doc_No === r.docNo)) {
+        state.initialDocOpened = true;
+        setTimeout(() => openPdfModal(r.docNo), 120);
+      }
+    }
+
+    function saveBootstrapCache(normalized) {
+      try {
+        const cleanReqs = (normalized.requisitions || []).slice(0, 200).map(r => {
+          const copy = { ...r };
+          Object.keys(copy).forEach(k => {
+            if (typeof copy[k] === 'string' && copy[k].startsWith('data:image/')) {
+              copy[k] = '';
+            }
+          });
+          return copy;
+        });
+        storageSet(localStorage, CACHE_KEY, JSON.stringify({
+          savedAt: Date.now(),
+          user: normalized.user,
+          config: normalized.config,
+          inventory: normalized.inventory || [],
+          requisitions: cleanReqs,
+          reqItems: (normalized.reqItems || []).slice(0, 600),
+          ledger: (normalized.ledger || []).slice(0, 100),
+          users: normalized.users || []
+        }));
+      } catch (_) {}
+    }
+
+    function loadSavedBootEndpoint() {
+      try {
+        const raw = storageGet(localStorage, BOOT_ACTION_KEY);
+        if (!raw) return null;
+        if (raw.startsWith('{')) {
+          const obj = JSON.parse(raw);
+          if (obj && obj.act && obj.method) return obj;
+        }
+        return { act: raw, method: 'POST' };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function saveBootEndpoint(act, method) {
+      storageSet(localStorage, BOOT_ACTION_KEY, JSON.stringify({ act, method }));
+    }
+
+    function raceFirstSuccess(promises) {
+      return new Promise((resolve, reject) => {
+        let remaining = promises.length;
+        if (!remaining) return reject(new Error('ไม่มีคำสั่งเชื่อมต่อให้ทดสอบ'));
+        let firstRealErr = null;
+        let lastErr = null;
+        let settled = false;
+        promises.forEach(p => {
+          Promise.resolve(p).then(val => {
+            if (!settled) {
+              settled = true;
+              resolve(val);
+            }
+          }).catch(err => {
+            if (!firstRealErr && !isUnknownActionError(err)) firstRealErr = err;
+            lastErr = err;
+            remaining -= 1;
+            if (remaining === 0 && !settled) reject(firstRealErr || lastErr);
+          });
+        });
+      });
+    }
+
+    async function initLiffAuth() {
+      if (typeof liff === 'undefined') {
+        showLoginGate('ไม่พบไลบรารี LINE LIFF SDK กรุณาเปิดจากแอป LINE หรือตรวจสอบอินเทอร์เน็ต');
+        return false;
+      }
+
+      await withTimeout(liff.init({ liffId: APP_CONFIG.LIFF_ID }), 9000, 'การเชื่อมต่อ LINE LIFF');
+
+      const postRoute = parseRouteFromUrl();
+      const routeChanged = (postRoute.rawTab && postRoute.rawTab !== state.initialRoute.rawTab) ||
+        (postRoute.docNo && postRoute.docNo !== state.initialRoute.docNo);
+      if (postRoute.rawTab) state.initialRoute.rawTab = postRoute.rawTab;
+      if (postRoute.docNo) state.initialRoute.docNo = postRoute.docNo;
+      if (state.booted && routeChanged && !state.userSwitchedTab) {
+        applyInitialRoute(state.initialRoute);
+      }
+
+      if (!liff.isLoggedIn()) {
+        showLoginGate('กรุณากดปุ่มด้านล่างเพื่อเข้าสู่ระบบด้วย LINE');
+        return false;
+      }
+
+      storageRemove(sessionStorage, LOGIN_LOOP_KEY);
+
+      try { state.idToken = liff.getIDToken() || ''; } catch (_) { state.idToken = ''; }
+      try { state.accessToken = liff.getAccessToken() || ''; } catch (_) { state.accessToken = ''; }
+
+      let profile = null;
+      try {
+        const dec = liff.getDecodedIDToken();
+        if (dec && dec.sub) {
+          profile = { userId: dec.sub, displayName: dec.name || 'ผู้ใช้งาน LINE', pictureUrl: dec.picture || '' };
+        }
+      } catch (_) {}
+
+      if (!profile || !profile.userId) {
+        try {
+          profile = await withTimeout(liff.getProfile(), 5000, 'การอ่านโปรไฟล์ LINE');
+        } catch (_) {
+          profile = null;
+        }
+      }
+
+      if (!profile || !profile.userId) {
+        showLoginGate('ไม่สามารถอ่านรหัสผู้ใช้งาน LINE ได้ กรุณาล็อกอินใหม่อีกครั้ง');
+        return false;
+      }
+      state.profile = profile;
+      state.authReady = true;
+      return true;
+    }
+
     async function bootApp() {
       try {
         if (window.location.hash && window.location.hash.startsWith('#print=')) {
           if (renderStandalonePrintPage()) return;
         }
 
-        setLoading('1/3 กำลังเชื่อมต่อ LINE LIFF...', `เวอร์ชัน ${APP_VERSION} · กรุณารอสักครู่`);
+        state.initialRoute = parseRouteFromUrl();
 
-        if (typeof liff === 'undefined') {
-          showLoginGate('ไม่พบไลบรารี LINE LIFF SDK กรุณาเปิดจากแอป LINE หรือตรวจสอบอินเทอร์เน็ต');
-          return;
-        }
-
-        await withTimeout(liff.init({ liffId: APP_CONFIG.LIFF_ID }), 9000, 'การเชื่อมต่อ LINE LIFF');
-
-        if (!liff.isLoggedIn()) {
-          showLoginGate('กรุณากดปุ่มด้านล่างเพื่อเข้าสู่ระบบด้วย LINE');
-          return;
-        }
-
-        storageRemove(sessionStorage, LOGIN_LOOP_KEY);
-
-        setLoading('2/3 กำลังอ่านข้อมูลบัญชี LINE...', `เวอร์ชัน ${APP_VERSION}`);
-        try { state.idToken = liff.getIDToken() || ''; } catch (_) { state.idToken = ''; }
-        try { state.accessToken = liff.getAccessToken() || ''; } catch (_) { state.accessToken = ''; }
-
-        let profile = null;
-        try {
-          profile = await withTimeout(liff.getProfile(), 6000, 'การอ่านโปรไฟล์ LINE');
-        } catch (_) {
-          profile = null;
-        }
-        if (!profile || !profile.userId) {
-          try {
-            const dec = liff.getDecodedIDToken();
-            if (dec && dec.sub) {
-              profile = { userId: dec.sub, displayName: dec.name || 'ผู้ใช้งาน LINE', pictureUrl: dec.picture || '' };
-            }
-          } catch (_) {}
-        }
-        if (!profile || !profile.userId) {
-          showLoginGate('ไม่สามารถอ่านรหัสผู้ใช้งาน LINE ได้ กรุณาล็อกอินใหม่อีกครั้ง');
-          return;
-        }
-        state.profile = profile;
-
-        // Instant cached render while syncing fresh data
+        // Optimistic instant boot from cache (<0.3s)
+        let optimisticUserId = '';
         const cachedRaw = storageGet(localStorage, CACHE_KEY);
         if (cachedRaw) {
           try {
             const parsed = JSON.parse(cachedRaw);
-            if (parsed && parsed.user && parsed.user.Line_User_ID === profile.userId && parsed.user.Status === 'ACTIVE') {
+            if (parsed && parsed.user && parsed.user.Status === 'ACTIVE' && Array.isArray(parsed.inventory)) {
+              optimisticUserId = parsed.user.Line_User_ID || '';
               applyBootstrapData(parsed, false);
               hideLoading();
-              reloadAll(false);
-              return;
             }
           } catch (_) {}
         }
 
-        setLoading('3/3 กำลังดึงข้อมูลคลังพัสดุ...', `เวอร์ชัน ${APP_VERSION}`);
+        if (!optimisticUserId) {
+          setLoading('1/2 กำลังเชื่อมต่อ LINE LIFF...', `เวอร์ชัน ${APP_VERSION} · กรุณารอสักครู่`);
+        }
+
+        state.liffReadyPromise = initLiffAuth();
+        const authOk = await state.liffReadyPromise;
+        if (!authOk) return;
+
+        if (optimisticUserId && optimisticUserId !== state.profile.userId) {
+          storageRemove(localStorage, CACHE_KEY);
+          state.booted = false;
+          state.userSwitchedTab = false;
+          setLoading('กำลังสลับบัญชีผู้ใช้งาน...', `เวอร์ชัน ${APP_VERSION}`);
+          await reloadAll(false);
+          hideLoading();
+          return;
+        }
+
+        if (optimisticUserId) {
+          reloadAll(false);
+          return;
+        }
+
+        setLoading('2/2 กำลังดึงข้อมูลคลังพัสดุ...', `เวอร์ชัน ${APP_VERSION}`);
         await reloadAll(false);
         hideLoading();
       } catch (err) {
@@ -2000,36 +2183,46 @@
     }
 
     async function fetchBootstrapData() {
-      const candidates = ['bootstrap', 'getBootstrap', 'init', 'getInitData', 'getAllData', 'getData'];
-      const cached = storageGet(localStorage, BOOT_ACTION_KEY);
-      const ordered = cached && candidates.includes(cached)
-        ? [cached, ...candidates.filter(a => a !== cached)]
-        : candidates;
+      const saved = loadSavedBootEndpoint();
+      if (saved) {
+        try {
+          const res = await apiCall(saved.act, {}, saved.method);
+          return { res, act: saved.act, method: saved.method };
+        } catch (err) {
+          if (!isUnknownActionError(err)) throw err;
+          storageRemove(localStorage, BOOT_ACTION_KEY);
+        }
+      }
 
-      let lastErr = null;
-      for (let i = 0; i < ordered.length; i++) {
-        const act = ordered[i];
-        try {
-          const res = await apiCall(act, {}, 'POST');
-          storageSet(localStorage, BOOT_ACTION_KEY, act);
-          return { res, act, method: 'POST' };
-        } catch (err) {
-          lastErr = err;
-          if (!isUnknownActionError(err)) throw err;
-        }
+      const primaryPairs = [
+        { act: 'getBootstrap', method: 'POST' },
+        { act: 'getBootstrap', method: 'GET' },
+        { act: 'bootstrap', method: 'GET' },
+        { act: 'bootstrap', method: 'POST' }
+      ];
+      try {
+        const hit = await raceFirstSuccess(
+          primaryPairs.map(p => apiCall(p.act, {}, p.method).then(res => ({ res, act: p.act, method: p.method })))
+        );
+        saveBootEndpoint(hit.act, hit.method);
+        return hit;
+      } catch (err) {
+        if (!isUnknownActionError(err)) throw err;
       }
-      for (let i = 0; i < ordered.length; i++) {
-        const act = ordered[i];
-        try {
-          const res = await apiCall(act, {}, 'GET');
-          storageSet(localStorage, BOOT_ACTION_KEY, act);
-          return { res, act, method: 'GET' };
-        } catch (err) {
-          lastErr = err;
-          if (!isUnknownActionError(err)) throw err;
-        }
-      }
-      throw lastErr || new Error('ไม่พบคำสั่งเชื่อมต่อฐานข้อมูลในหลังบ้าน Code.gs');
+
+      const fallbackPairs = [
+        { act: 'init', method: 'POST' },
+        { act: 'init', method: 'GET' },
+        { act: 'getInitData', method: 'POST' },
+        { act: 'getInitData', method: 'GET' },
+        { act: 'getAllData', method: 'GET' },
+        { act: 'getData', method: 'GET' }
+      ];
+      const hit = await raceFirstSuccess(
+        fallbackPairs.map(p => apiCall(p.act, {}, p.method).then(res => ({ res, act: p.act, method: p.method })))
+      );
+      saveBootEndpoint(hit.act, hit.method);
+      return hit;
     }
 
     async function reloadAll(showSpinner) {
@@ -2069,15 +2262,7 @@
           return;
         }
 
-        storageSet(localStorage, CACHE_KEY, JSON.stringify({
-          user: normalized.user,
-          config: normalized.config,
-          inventory: normalized.inventory,
-          requisitions: normalized.requisitions,
-          reqItems: normalized.reqItems,
-          ledger: normalized.ledger,
-          users: normalized.users
-        }));
+        saveBootstrapCache(normalized);
         applyBootstrapData(normalized, true);
         if (showSpinner) toast('✅ อัปเดตข้อมูลล่าสุดแล้ว');
       } catch (err) {
@@ -2103,7 +2288,6 @@
       state.users = Array.isArray(data.users) ? data.users : [];
       state.isAdmin = String((state.user && state.user.Role) || '').toLowerCase() === 'admin';
 
-      // Cache Drive HTTPS photo URLs
       state.requisitions.forEach(r => {
         const urls = [
           ...extractUrlsFromAny(r.Photo_After_Urls),
@@ -2140,13 +2324,17 @@
         sigPads.ret = new SignaturePadController('r-sig-canvas', 'r-sig-box', 'r-sig-badge');
         renderAfterPhotoSlots();
         renderCart();
-        switchTab('withdraw');
+        applyInitialRoute(state.initialRoute);
       } else if (refreshActiveView) {
         updateWithdrawItemDropdown();
         renderCart();
         if (state.activeTab === 'return') renderReturnTab();
         else if (state.activeTab === 'stock') renderStockList();
         else if (state.activeTab === 'history') renderHistoryList();
+        if (state.initialRoute.docNo && !state.initialDocOpened && state.requisitions.some(x => x.Doc_No === state.initialRoute.docNo)) {
+          state.initialDocOpened = true;
+          openPdfModal(state.initialRoute.docNo);
+        }
       }
     }
 
@@ -2193,7 +2381,8 @@
       document.getElementById('kpi-docs').textContent = `${thisYearCases} เคส`;
     }
 
-    function switchTab(tab) {
+    function switchTab(tab, fromUser = false) {
+      if (fromUser) state.userSwitchedTab = true;
       state.activeTab = tab;
       document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
       document.getElementById('tab-' + tab)?.classList.remove('hidden');
@@ -2218,7 +2407,7 @@
     }
 
     function openYearStats() {
-      switchTab('history');
+      switchTab('history', true);
       const sel = document.getElementById('his-year-select');
       if (sel) {
         sel.value = String(CURRENT_YEAR_BE);
@@ -2597,7 +2786,6 @@
           else if (state.afterPhotos.length) state.localMemoryPhotos[docNo] = [...state.afterPhotos];
         }
 
-        // Clear form
         state.cart = {};
         state.afterPhotos = [];
         state.gps = null;
@@ -3393,7 +3581,6 @@
         return;
       }
 
-      // Inside LINE WebView: open in Chrome/Safari external browser to print/save PDF
       setLoading('กำลังเตรียมใบเบิกสำหรับสั่งพิมพ์...', 'เปิดหน้าต่างเบราว์เซอร์หลัก (Chrome/Safari)');
       try {
         const inc = !!document.getElementById('pdf-include-evidence')?.checked;
@@ -3402,7 +3589,6 @@
           sigForUrl = await shrinkSignatureForUrl(sigForUrl);
         }
         const payload = buildOfficialRequisitionPayload(r, inc, sigForUrl);
-        // Ensure only https URLs travel in URL hash to prevent URL length overflow
         payload.photos = (payload.photos || []).filter(u => /^https?:\/\//i.test(u));
         const encoded = encodeBase64Url(JSON.stringify(payload));
         const baseUrl = window.location.origin + window.location.pathname;
@@ -3446,7 +3632,6 @@
         `;
         document.body.appendChild(root);
 
-        // Wait for images (up to 6s) then open print dialog
         const imgs = Array.from(root.querySelectorAll('img'));
         const waiters = imgs.map(img => img.complete
           ? Promise.resolve()
@@ -3583,7 +3768,7 @@
 
       openConfirmDialog(
         `ยืนยันยกเลิกใบเบิก ${docNo}`,
-        `ระบบจะเปลี่ยนสถานะเป็นยกเลิกและบวกยอดวัสดุกลับเข้าคลังอัตโนมัติ เหตุผล: "${reason}"`,
+        `ระบบจะคืนยอดวัสดุของใบเบิก ${docNo} กลับเข้าคลังและบันทึกเหตุผล "${reason}" ลงบัญชี Ledger ถาวร ต้องการดำเนินการต่อหรือไม่?`,
         () => executeVoid(docNo, reason)
       );
     }
@@ -3591,7 +3776,12 @@
     async function executeVoid(docNo, reason) {
       setLoading('กำลังยกเลิกใบเบิกและคืนสต็อก...', docNo);
       try {
-        await apiCallWithFallback(['voidRequisition', 'cancelRequisition'], { docNo, Doc_No: docNo, reason });
+        await apiCallWithFallback(['voidRequisition', 'cancelRequisition', 'voidDoc'], {
+          docNo,
+          Doc_No: docNo,
+          reason,
+          voidReason: reason
+        });
         document.getElementById('void-reason').value = '';
         await reloadAll(false);
         hideLoading();
@@ -3599,25 +3789,55 @@
         toast(`✅ ยกเลิกใบเบิก ${docNo} และคืนสต็อกเรียบร้อยแล้ว`);
       } catch (err) {
         hideLoading();
-        toast(err.message, true);
+        toast(err.message || 'ยกเลิกใบเบิกไม่สำเร็จ', true);
       }
     }
 
     function exportLedgerCsv() {
-      const headers = ['Ledger_ID', 'Timestamp', 'Tx_Type', 'Ref_Doc_No', 'SKU', 'Item_Name', 'Qty_Change', 'Stock_After', 'Actor_Name'];
-      const rows = [headers.join(',')].concat(state.ledger.map(l =>
-        [l.Ledger_ID, l.Timestamp, l.Tx_Type, l.Ref_Doc_No, l.SKU, l.Item_Name, l.Qty_Base_Change, l.Stock_After, l.Actor_Name]
-          .map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')
-      ));
+      const rows = ['Ledger_ID,Timestamp,Tx_Type,Ref_Doc_No,SKU,Item_Name,Qty_Change,Stock_After,Actor_Name,Note'].concat(
+        state.ledger.map(l =>
+          [l.Ledger_ID, l.Timestamp, l.Tx_Type, l.Ref_Doc_No, l.SKU, l.Item_Name, l.Qty_Base_Change, l.Stock_After, l.Actor_Name, l.Note]
+            .map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')
+        )
+      );
       downloadCsv(rows.join('\n'), 'PVC_Ledger_DonTro.csv');
       toast('📥 ส่งออกบัญชี Ledger CSV เรียบร้อย');
     }
 
-    function renderAdminMap() {
+    function ensureLeafletLoaded() {
+      if (typeof L !== 'undefined') return Promise.resolve();
+      if (leafletLoadPromise) return leafletLoadPromise;
+      leafletLoadPromise = new Promise((resolve, reject) => {
+        if (!document.getElementById('leaflet-css-dyn')) {
+          const link = document.createElement('link');
+          link.id = 'leaflet-css-dyn';
+          link.rel = 'stylesheet';
+          link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+          document.head.appendChild(link);
+        }
+        const script = document.createElement('script');
+        script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+        script.async = true;
+        script.onload = () => resolve();
+        script.onerror = () => {
+          leafletLoadPromise = null;
+          reject(new Error('ไม่สามารถโหลดไลบรารีแผนที่ได้'));
+        };
+        document.head.appendChild(script);
+      });
+      return leafletLoadPromise;
+    }
+
+    async function renderAdminMap() {
       const countEl = document.getElementById('map-count-text');
       if (typeof L === 'undefined') {
-        if (countEl) countEl.textContent = 'ไม่สามารถโหลดไลบรารีแผนที่ได้';
-        return;
+        if (countEl) countEl.textContent = 'กำลังโหลดแผนที่ตำบลดอนตรอ...';
+        try {
+          await ensureLeafletLoaded();
+        } catch (_) {
+          if (countEl) countEl.textContent = 'ไม่สามารถโหลดไลบรารีแผนที่ได้';
+          return;
+        }
       }
       if (state.adminMap) {
         state.adminMap.remove();
