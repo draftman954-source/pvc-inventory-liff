@@ -157,6 +157,7 @@
       border-bottom: 1px dotted #334155;
       padding: 0 8px;
       line-height: 1.35;
+      text-indent: 0; /* ไม่รับย่อหน้าจากข้อความรอบนอก ชื่อจึงอยู่กลางเส้นประ */
     }
     .sig-line-row {
       display: flex;
@@ -220,7 +221,14 @@
         border-radius: 0 !important;
         background: #ffffff !important;
       }
-      .pdf-evidence-block {
+      #pdf-print-sheet > div,
+      #standalone-print-sheet > div {
+        zoom: var(--print-zoom, 1); /* คำนวณโดย fitSheetToOnePage() ให้พอดี A4 แผ่นเดียว */
+      }
+      .pdf-evidence-block,
+      .pdf-sign-block,
+      #pdf-print-sheet tr,
+      #standalone-print-sheet tr {
         break-inside: avoid;
         page-break-inside: avoid;
       }
@@ -233,7 +241,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.23 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.24 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-900 text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -675,7 +683,8 @@
         <div class="flex flex-wrap items-center gap-2">
           <button id="pdf-attach-photo-btn" type="button" onclick="openAfterPhotoFromPdf()" class="hidden px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold">📷 แนบรูปซ่อมเสร็จ</button>
           <button id="pdf-drive-link" type="button" onclick="openDrivePdfExternal()" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">📁 เปิดไฟล์ Drive PDF</button>
-          <button type="button" onclick="triggerPrintPdf()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">🖨️ สั่งพิมพ์ / บันทึก PDF</button>
+          <button type="button" onclick="outputRequisition('pdf')" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">⬇️ บันทึก PDF</button>
+          <button type="button" onclick="outputRequisition('print')" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold">🖨️ พิมพ์</button>
           <button type="button" onclick="closeModal('pdf-modal')" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">ปิด ✕</button>
         </div>
       </div>
@@ -883,7 +892,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.23';
+    const APP_VERSION = 'v2.24';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
@@ -3403,7 +3412,7 @@
     }
 
     function renderOfficialSheetHtml(p) {
-      const minRows = Math.max(7, p.items.length);
+      const minRows = Math.max(p.includeEvidence ? 5 : 7, p.items.length) // มีรูปแนบ: ลดแถวว่างให้พอดีหน้าเดียว;
       const rowsHtml = [];
       for (let i = 0; i < minRows; i++) {
         const it = p.items[i];
@@ -3428,7 +3437,7 @@
           photoGridHtml = `
             <div class="text-center space-y-1">
               <p class="text-[11px] font-semibold text-slate-600">ภาพถ่ายหลังซ่อมเสร็จ</p>
-              ${renderSmartImg(p.photos[0], 'w-full max-w-md h-44 mx-auto object-cover rounded-lg border border-slate-300', 'ภาพถ่ายหลังซ่อมเสร็จ')}
+              ${renderSmartImg(p.photos[0], 'max-w-full h-52 mx-auto object-contain rounded-lg border border-slate-300', 'ภาพถ่ายหลังซ่อมเสร็จ')}
             </div>`;
         } else {
           photoGridHtml = `
@@ -3436,7 +3445,7 @@
               ${p.photos.slice(0, 2).map((u, idx) => `
                 <div class="text-center space-y-1">
                   <p class="text-[11px] font-semibold text-slate-600">ภาพถ่ายหลังซ่อมเสร็จ (${idx + 1})</p>
-                  ${renderSmartImg(u, 'w-full h-36 object-cover rounded-lg border border-slate-300', `ภาพถ่ายหลังซ่อมเสร็จ ${idx + 1}`)}
+                  ${renderSmartImg(u, 'max-w-full h-48 mx-auto object-contain rounded-lg border border-slate-300', `ภาพถ่ายหลังซ่อมเสร็จ ${idx + 1}`)}
                 </div>`).join('')}
             </div>`;
         }
@@ -3447,7 +3456,7 @@
               <span class="font-bold text-slate-800">หลักฐานประกอบการซ่อมบำรุง (เพื่อการติดตามจุดซ่อมซ้ำ)</span>
               <span class="text-slate-600">มูลค่าวัสดุรวม <b>${Number(p.totalBaht || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}</b> บาท</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-[11px] text-slate-700">
+            <div class="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[11px] text-slate-700">
               <p><b>จุดซ่อม / สถานที่:</b> ${escapeHtml(p.locationText)}</p>
               <p><b>พิกัด GPS:</b> ${escapeHtml(p.gpsText)}</p>
               <p><b>ผู้แจ้งซ่อม / เบอร์โทร:</b> ${escapeHtml(p.reporterText)}</p>
@@ -3465,7 +3474,7 @@
             เลขที่ <span class="official-dots min-w-[115px] text-center font-semibold">${escapeHtml(p.docNo)}</span> / <span class="official-dots min-w-[46px] text-center font-semibold">${escapeHtml(p.yearBE)}</span>
           </div>
 
-          <h2 class="text-center text-[20px] font-bold underline underline-offset-4 tracking-wide">ใบเบิกวัสดุ (กองช่าง)</h2>
+          <h2 class="text-center text-[20px] font-bold underline underline-offset-4">ใบเบิกวัสดุ (กองช่าง)</h2>
 
           <div class="text-right text-[13px] pt-1">
             วันที่ <span class="official-dots min-w-[34px] text-center">${escapeHtml(p.day)}</span>
@@ -3487,7 +3496,7 @@
           <table class="w-full border-collapse border border-slate-800">
             <thead>
               <tr class="bg-slate-50 text-[13px]">
-                <th class="border border-slate-800 px-1.5 py-1.5 w-12 font-bold">ลำดับที่</th>
+                <th class="border border-slate-800 px-1.5 py-1.5 w-16 whitespace-nowrap font-bold">ลำดับที่</th>
                 <th class="border border-slate-800 px-2 py-1.5 text-center font-bold">รายการ</th>
                 <th class="border border-slate-800 px-1.5 py-1.5 w-16 font-bold">จำนวน</th>
                 <th class="border border-slate-800 px-1.5 py-1.5 w-14 font-bold">หน่วย</th>
@@ -3499,8 +3508,8 @@
 
           ${evidenceHtml}
 
-          <div class="pt-5 space-y-5 text-[12px] sm:text-[13px]">
-            <div class="grid grid-cols-2 gap-4 sm:gap-8 text-center">
+          <div class="pdf-sign-block pt-5 space-y-5 text-[13px]">
+            <div class="grid grid-cols-2 gap-6 text-center">
               <div class="space-y-0.5">
                 <div class="sig-line-row">
                   <span class="shrink-0">(ลงชื่อ)</span>
@@ -3564,16 +3573,159 @@
       if (state.currentDrivePdfUrl) openExternalUrl(state.currentDrivePdfUrl);
     }
 
-    async function triggerPrintPdf() {
+    const A4_CONTENT = { widthMm: 182, heightMm: 273, marginX: 14, marginY: 12 }; // ตรงกับ @page
+    const MM_TO_PX = 96 / 25.4;
+
+    // หาอัตราย่อที่ทำให้ใบเบิกอยู่ใน A4 แนวตั้งแผ่นเดียว (1 = ไม่ต้องย่อ)
+    function makeA4Clone(sheet) {
+      const box = document.createElement('div');
+      box.className = 'font-sarabun text-slate-900';
+      box.style.cssText = 'position:absolute;left:0;top:0;z-index:-1;background:#fff;padding:4px 6px;box-sizing:border-box;';
+      box.innerHTML = sheet.innerHTML;
+      document.body.appendChild(box);
+      const maxH = A4_CONTENT.heightMm * MM_TO_PX - 20;
+      let zoom = 1;
+      for (; zoom > 0.4; zoom -= 0.02) {
+        box.style.width = `${A4_CONTENT.widthMm * MM_TO_PX / zoom}px`;
+        if (box.offsetHeight * zoom <= maxH) break;
+      }
+      return { box, zoom };
+    }
+
+    function fitSheetToOnePage(sheet) {
+      const { box, zoom } = makeA4Clone(sheet);
+      box.remove();
+      sheet.style.setProperty('--print-zoom', zoom.toFixed(2));
+    }
+
+    function printSheet(sheet, docNo) {
+      fitSheetToOnePage(sheet);
+      const oldTitle = document.title;
+      document.title = `ใบเบิก_${docNo}`; // ใช้เป็นชื่อไฟล์เมื่อเลือกบันทึกเป็น PDF
+      window.print();
+      setTimeout(() => { document.title = oldTitle; }, 1500);
+    }
+
+    function loadScriptOnce(src) {
+      const found = document.querySelector(`script[src="${src}"]`);
+      if (found && found.dataset.ready) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = src;
+        el.onload = () => { el.dataset.ready = '1'; resolve(); };
+        el.onerror = () => { el.remove(); reject(new Error('โหลดเครื่องมือสร้าง PDF ไม่สำเร็จ')); };
+        document.head.appendChild(el);
+      });
+    }
+
+    function blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = () => reject(new Error('อ่านรูปไม่สำเร็จ'));
+        fr.readAsDataURL(blob);
+      });
+    }
+
+    // ฝังรูปลงในหน้าและกำหนดขนาดตามสัดส่วนจริง ถ้าดึงรูปไม่ได้จะแจ้งข้อผิดพลาดเพื่อไปใช้หน้าต่างพิมพ์แทน
+    async function inlineImage(img) {
+      let list = [];
+      try { list = JSON.parse(img.dataset.fallbacks || '[]'); } catch (_) {}
+      list = Array.from(new Set([...list.filter(u => u.includes('googleusercontent')), ...list, img.src]));
+      img.removeAttribute('onerror');
+      for (const url of list) {
+        try {
+          let data = url;
+          if (!url.startsWith('data:')) {
+            const res = await withTimeout(fetch(url, { referrerPolicy: 'no-referrer' }), 8000, 'การดึงรูป');
+            const blob = await res.blob();
+            if (!res.ok || !blob.type.startsWith('image/')) continue;
+            data = await blobToDataUrl(blob);
+          }
+          img.src = data;
+          await img.decode();
+          return;
+        } catch (_) {}
+      }
+      throw new Error('ดึงรูปมาใส่ PDF ไม่ได้');
+    }
+
+    // คืนค่า true เมื่อสร้างไฟล์ PDF สำเร็จ
+    async function savePdfFile(sheet, docNo) {
+      let box = null;
+      // Tailwind ตั้ง img เป็น block ทำให้ html2canvas วัดฐานตัวอักษรผิดและข้อความเลื่อนลงทับเส้นประ
+      const metricFix = document.createElement('style');
+      metricFix.textContent = 'body > div > img { display: inline-block !important; }';
+      document.head.appendChild(metricFix);
+      try {
+        await Promise.all([
+          loadScriptOnce('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'),
+          loadScriptOnce('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js'),
+          document.fonts ? document.fonts.ready : null
+        ]);
+        const made = makeA4Clone(sheet);
+        box = made.box;
+        await Promise.all(Array.from(box.querySelectorAll('img')).map(inlineImage));
+        box.querySelectorAll('img').forEach(img => {
+          const maxW = img.parentElement.clientWidth;
+          const h = img.clientHeight;
+          const ratio = img.naturalWidth / img.naturalHeight;
+          const w = Math.min(maxW, h * ratio);
+          img.style.width = `${w}px`;
+          img.style.height = `${w / ratio}px`;
+        });
+        // html2canvas ไม่รองรับ border-collapse จึงวาดเส้นแต่ละด้านเพียงครั้งเดียว
+        box.querySelectorAll('table').forEach(tb => {
+          tb.style.borderCollapse = 'separate';
+          tb.style.borderSpacing = '0';
+          tb.style.borderWidth = '1px 0 0 1px';
+          tb.querySelectorAll('th, td').forEach(c => { c.style.borderWidth = '0 1px 1px 0'; });
+        });
+        const canvas = await window.html2canvas(box, {
+          scale: Math.min(3, 2.5 / made.zoom), backgroundColor: '#ffffff', logging: false,
+          windowWidth: 1024, scrollX: 0, scrollY: 0
+        });
+        const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+        const k = Math.min(A4_CONTENT.widthMm / canvas.width, A4_CONTENT.heightMm / canvas.height);
+        const w = canvas.width * k;
+        pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', (210 - w) / 2, A4_CONTENT.marginY, w, canvas.height * k);
+        pdf.setProperties({ title: `Requisition ${docNo}` });
+        pdf.save(`ใบเบิก_${docNo}.pdf`);
+        return true;
+      } catch (err) {
+        console.warn('savePdfFile', err);
+        return false;
+      } finally {
+        if (box) box.remove();
+        metricFix.remove();
+      }
+    }
+
+    async function savePdfOrPrint(sheet, docNo) {
+      setLoading('กำลังสร้างไฟล์ PDF...', docNo);
+      const ok = await savePdfFile(sheet, docNo);
+      hideLoading();
+      if (ok) {
+        toast(`✅ บันทึก ใบเบิก_${docNo}.pdf แล้ว ดูได้ในโฟลเดอร์ดาวน์โหลด`);
+      } else {
+        toast('สร้างไฟล์โดยตรงไม่ได้ กรุณาเลือก "บันทึกเป็น PDF" ในหน้าต่างพิมพ์', true);
+        printSheet(sheet, docNo);
+      }
+    }
+
+    // mode: 'pdf' = บันทึกเป็นไฟล์ (ค่าหลัก), 'print' = เปิดหน้าต่างพิมพ์
+    async function outputRequisition(mode) {
       const r = state.requisitions.find(x => x.Doc_No === state.currentPdfDocNo);
       if (!r) return;
 
       if (!isLineWebView()) {
-        window.print();
+        const sheet = document.getElementById('pdf-print-sheet');
+        if (mode === 'print') printSheet(sheet, r.Doc_No);
+        else await savePdfOrPrint(sheet, r.Doc_No);
         return;
       }
 
-      setLoading('กำลังเตรียมใบเบิกสำหรับสั่งพิมพ์...', 'เปิดหน้าต่างเบราว์เซอร์หลัก (Chrome/Safari)');
+      setLoading('กำลังเตรียมใบเบิก...', 'เปิดหน้าต่างเบราว์เซอร์หลัก (Chrome/Safari)');
       try {
         const inc = !!document.getElementById('pdf-include-evidence')?.checked;
         let sigForUrl = getDocRequesterSig(r);
@@ -3581,13 +3733,14 @@
           sigForUrl = await shrinkSignatureForUrl(sigForUrl);
         }
         const payload = buildOfficialRequisitionPayload(r, inc, sigForUrl);
+        payload.mode = mode;
         payload.photos = (payload.photos || []).filter(u => /^https?:\/\//i.test(u));
         const encoded = encodeBase64Url(JSON.stringify(payload));
         const baseUrl = window.location.origin + window.location.pathname;
         const printUrl = `${baseUrl}#print=${encoded}`;
         hideLoading();
         openExternalUrl(printUrl);
-        toast('เปิดใบเบิกในเบราว์เซอร์หลักแล้ว กดบันทึกเป็น PDF ได้เลย');
+        toast(mode === 'print' ? 'เปิดใบเบิกในเบราว์เซอร์หลักเพื่อพิมพ์แล้ว' : 'กำลังบันทึก PDF ในเบราว์เซอร์หลัก');
       } catch (err) {
         hideLoading();
         toast('ไม่สามารถเปิดหน้าพิมพ์ได้: ' + err.message, true);
@@ -3614,7 +3767,8 @@
           <div class="no-print flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-lg">
             <span class="text-xs sm:text-sm font-bold">📄 ใบเบิกวัสดุ_${escapeHtml(payload.docNo)}</span>
             <div class="flex items-center gap-2">
-              <button type="button" onclick="window.print()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">🖨️ สั่งพิมพ์ / บันทึก PDF</button>
+              <button id="sp-save" type="button" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">⬇️ บันทึก PDF</button>
+              <button id="sp-print" type="button" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold">🖨️ พิมพ์</button>
               <button type="button" onclick="window.close()" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">ปิด</button>
             </div>
           </div>
@@ -3623,6 +3777,9 @@
           </div>
         `;
         document.body.appendChild(root);
+        const sheet = document.getElementById('standalone-print-sheet');
+        document.getElementById('sp-save').onclick = () => savePdfOrPrint(sheet, payload.docNo);
+        document.getElementById('sp-print').onclick = () => printSheet(sheet, payload.docNo);
 
         const imgs = Array.from(root.querySelectorAll('img'));
         const waiters = imgs.map(img => img.complete
@@ -3637,7 +3794,8 @@
           new Promise(res => setTimeout(res, 6000))
         ]).then(() => {
           setTimeout(() => {
-            try { window.print(); } catch (_) {}
+            if (payload.mode === 'print') printSheet(sheet, payload.docNo);
+            else savePdfOrPrint(sheet, payload.docNo);
           }, 300);
         });
         return true;
