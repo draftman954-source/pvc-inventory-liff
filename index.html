@@ -162,17 +162,36 @@
       margin: 12mm 14mm;
     }
     @media print {
-      body * { visibility: hidden; }
-      #pdf-print-sheet, #pdf-print-sheet * { visibility: visible; }
-      #pdf-print-sheet {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 100%;
-        margin: 0;
-        padding: 4px 6px;
+      html, body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        min-height: auto !important;
+      }
+      body > *:not(#pdf-modal):not(#standalone-print-root),
+      .no-print {
+        display: none !important;
+      }
+      #pdf-modal:not(.hidden) {
+        position: static !important;
+        inset: auto !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        overflow: visible !important;
+      }
+      #pdf-modal:not(.hidden) > div,
+      #standalone-print-root > div {
+        max-width: none !important;
+        margin: 0 !important;
+      }
+      #pdf-print-sheet,
+      #standalone-print-sheet {
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 4px 6px !important;
         box-shadow: none !important;
         border: none !important;
+        border-radius: 0 !important;
         background: #ffffff !important;
       }
       .pdf-evidence-block {
@@ -188,7 +207,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.9 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.10 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-white text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -626,7 +645,7 @@
   <!-- ==================== MODAL 1: A4 PRINT / PDF SHEET ==================== -->
   <div id="pdf-modal" class="fixed inset-0 z-[70] hidden bg-slate-900/75 backdrop-blur-[2px] overflow-y-auto p-3 sm:p-6">
     <div class="max-w-3xl mx-auto space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-lg">
+      <div class="no-print flex flex-wrap items-center justify-between gap-2 bg-slate-900 text-white px-4 py-2.5 rounded-2xl shadow-lg">
         <div class="flex flex-wrap items-center gap-3">
           <span class="text-xs sm:text-sm font-bold">📄 ใบเบิกวัสดุ (กองช่าง) — ขนาด A4</span>
           <label class="inline-flex items-center gap-1.5 text-[11px] sm:text-xs text-sky-200 cursor-pointer select-none">
@@ -635,12 +654,12 @@
           </label>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <a id="pdf-drive-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">📁 เปิดไฟล์ Drive PDF</a>
-          <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">🖨️ สั่งพิมพ์ / บันทึก PDF</button>
+          <button id="pdf-drive-link" type="button" onclick="openDrivePdfExternal()" class="hidden px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">📁 เปิดไฟล์ Drive PDF</button>
+          <button type="button" onclick="triggerPrintPdf()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">🖨️ สั่งพิมพ์ / บันทึก PDF</button>
           <button type="button" onclick="closeModal('pdf-modal')" class="px-3 py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold">ปิด ✕</button>
         </div>
       </div>
-      <div id="pdf-print-sheet" class="bg-white rounded-xl shadow-2xl border border-slate-300 p-6 sm:p-10 text-slate-900 font-sarabun space-y-4"></div>
+      <div id="pdf-print-sheet" class="bg-white rounded-xl shadow-2xl border border-slate-300 p-5 sm:p-10 text-slate-900 font-sarabun space-y-4"></div>
     </div>
   </div>
 
@@ -880,6 +899,7 @@
       modalPhotoDocNo: '',
       modalPhotoBase64: '',
       currentPdfDocNo: '',
+      currentPdfDriveUrl: '',
       localSigCache: {},
       localPhotoCache: {},
       adminMap: null,
@@ -990,6 +1010,62 @@
     function isUnknownActionError(err) {
       const msg = String((err && err.message) || err || '');
       return /ไม่พบคำสั่ง|unknown action|invalid action|unsupported action|action not found/i.test(msg);
+    }
+
+    function isLineWebView() {
+      try {
+        if (typeof liff !== 'undefined' && liff.isInClient && liff.isInClient()) return true;
+      } catch (_) {}
+      return /Line\//i.test(navigator.userAgent || '');
+    }
+
+    function encodeBase64Url(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function decodeBase64Url(b64) {
+      let s = String(b64 || '').replace(/-/g, '+').replace(/_/g, '/');
+      while (s.length % 4) s += '=';
+      const bin = atob(s);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+
+    function openExternalUrl(url) {
+      if (!url) return;
+      try {
+        if (typeof liff !== 'undefined' && liff.openWindow && isLineWebView()) {
+          liff.openWindow({ url, external: true });
+          return;
+        }
+      } catch (_) {}
+      const win = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!win) window.location.href = url;
+    }
+
+    function shrinkSignatureForUrl(dataUrl) {
+      return new Promise((resolve) => {
+        if (!dataUrl || !dataUrl.startsWith('data:image/')) return resolve('');
+        const img = new Image();
+        img.onerror = () => resolve('');
+        img.onload = () => {
+          try {
+            const cv = document.createElement('canvas');
+            cv.width = 220;
+            cv.height = 72;
+            const ctx = cv.getContext('2d');
+            ctx.drawImage(img, 0, 0, cv.width, cv.height);
+            resolve(cv.toDataURL('image/png'));
+          } catch (_) {
+            resolve('');
+          }
+        };
+        img.src = dataUrl;
+      });
     }
 
     async function apiCall(action, payload = {}, method = 'POST') {
@@ -1342,7 +1418,12 @@
 
     async function bootApp() {
       try {
-        setLoading('1/3 กำลังเชื่อมต่อ LINE LIFF...', 'เวอร์ชัน v2.9 · กรุณารอสักครู่');
+        // โหมดเปิดหน้าพิมพ์ A4 บนเบราว์เซอร์ภายนอก (Chrome/Safari) ไม่ต้องล็อกอิน LIFF ซ้ำ
+        if (window.location.hash && window.location.hash.startsWith('#print=')) {
+          if (renderStandalonePrintPage()) return;
+        }
+
+        setLoading('1/3 กำลังเชื่อมต่อ LINE LIFF...', 'เวอร์ชัน v2.10 · กรุณารอสักครู่');
 
         if (typeof liff === 'undefined') {
           showGate('error', 'ไม่สามารถโหลด LINE LIFF SDK ได้ กรุณาเปิดผ่านแอป LINE หรือเบราว์เซอร์ที่เชื่อมต่ออินเทอร์เน็ต');
@@ -2517,21 +2598,10 @@
       if (state.currentPdfDocNo) openPdfModal(state.currentPdfDocNo);
     }
 
-    function openPdfModal(docNo) {
+    function buildOfficialRequisitionPayload(docNo, includeEvidence) {
       const r = state.requisitions.find(x => x.Doc_No === docNo);
-      if (!r) return toast('ไม่พบข้อมูลใบเบิก ' + docNo, true);
-      state.currentPdfDocNo = docNo;
+      if (!r) return null;
       const items = state.reqItems.filter(it => it.Doc_No === docNo);
-
-      const driveLink = document.getElementById('pdf-drive-link');
-      if (r.PDF_Url) {
-        driveLink.href = r.PDF_Url;
-        driveLink.classList.remove('hidden');
-      } else {
-        driveLink.classList.add('hidden');
-      }
-
-      const includeEvidence = document.getElementById('pdf-include-evidence')?.checked !== false;
       const dt = parseThaiDateParts(r);
 
       const matchedUser = state.users.find(u =>
@@ -2541,88 +2611,111 @@
 
       const requesterName = r.Requester_Name || (matchedUser && matchedUser.Full_Name) || '......................................';
       const requesterPos = (matchedUser && matchedUser.Position) ? matchedUser.Position : 'พนักงานผลิตน้ำประปา';
-
-      const issuerName = state.config.ISSUER_NAME || OFFICIAL_SIGNERS.issuerName;
-      const issuerTitle = state.config.ISSUER_TITLE || OFFICIAL_SIGNERS.issuerTitle;
-      const approverName = state.config.APPROVER_NAME || OFFICIAL_SIGNERS.approverName;
-      const approverTitle1 = state.config.APPROVER_TITLE_1 || OFFICIAL_SIGNERS.approverTitle1;
-      const approverTitle2 = state.config.APPROVER_TITLE_2 || OFFICIAL_SIGNERS.approverTitle2;
-
-      const minRows = Math.max(7, items.length);
       const remarkText = [r.Location_Text, r.Note].filter(Boolean).join(' · ');
+      const docPhotos = getDocPhotos(r);
+      const gpsStr = (r.Job_Lat && r.Job_Lng) ? `${Number(r.Job_Lat).toFixed(6)}, ${Number(r.Job_Lng).toFixed(6)}` : 'ไม่ได้ระบุพิกัด';
+
+      return {
+        docNo: r.Doc_No,
+        day: dt.day,
+        month: dt.month,
+        yearBE: dt.yearBE,
+        reqName: requesterName,
+        reqPos: requesterPos,
+        issName: state.config.ISSUER_NAME || OFFICIAL_SIGNERS.issuerName,
+        issTitle: state.config.ISSUER_TITLE || OFFICIAL_SIGNERS.issuerTitle,
+        appName: state.config.APPROVER_NAME || OFFICIAL_SIGNERS.approverName,
+        appTitle1: state.config.APPROVER_TITLE_1 || OFFICIAL_SIGNERS.approverTitle1,
+        appTitle2: state.config.APPROVER_TITLE_2 || OFFICIAL_SIGNERS.approverTitle2,
+        items: items.map((it, idx) => ({
+          name: it.Item_Name || '',
+          qty: Number(it.Qty_Issued || 0),
+          unit: it.Unit || '',
+          remark: idx === 0 ? remarkText : ''
+        })),
+        ev: !!includeEvidence,
+        loc: r.Location_Text || '-',
+        gps: gpsStr,
+        wo: r.Work_Order || '-',
+        bg: r.Budget_Code || 'ซ่อมบำรุงปกติ',
+        tot: Number(r.Material_Total_Baht || 0),
+        sig: state.localSigCache[docNo] || '',
+        ph: docPhotos.map(p => p.display).filter(Boolean).slice(0, 2)
+      };
+    }
+
+    function buildOfficialRequisitionHtml(p) {
+      const items = Array.isArray(p.items) ? p.items : [];
+      const minRows = Math.max(7, items.length);
       let tableRowsHtml = '';
       for (let i = 0; i < minRows; i++) {
         const it = items[i];
         if (it) {
-          const rowRemark = i === 0 ? remarkText : '';
           tableRowsHtml += `
             <tr class="h-8">
-              <td class="border border-slate-900 px-2 py-1 text-center">${i + 1}</td>
-              <td class="border border-slate-900 px-2.5 py-1 text-left">${escapeHtml(it.Item_Name)}</td>
-              <td class="border border-slate-900 px-2 py-1 text-center font-semibold">${Number(it.Qty_Issued || 0)}</td>
-              <td class="border border-slate-900 px-2 py-1 text-center">${escapeHtml(it.Unit || '')}</td>
-              <td class="border border-slate-900 px-2 py-1 text-left text-[12px] leading-snug">${escapeHtml(rowRemark)}</td>
+              <td class="border border-slate-900 px-1.5 py-1 text-center">${i + 1}</td>
+              <td class="border border-slate-900 px-2 py-1 text-left">${escapeHtml(it.name)}</td>
+              <td class="border border-slate-900 px-1.5 py-1 text-center font-semibold">${Number(it.qty || 0)}</td>
+              <td class="border border-slate-900 px-1.5 py-1 text-center">${escapeHtml(it.unit)}</td>
+              <td class="border border-slate-900 px-2 py-1 text-left text-[12px] leading-snug">${escapeHtml(it.remark || '')}</td>
             </tr>`;
         } else {
           tableRowsHtml += `
             <tr class="h-8">
+              <td class="border border-slate-900 px-1.5 py-1">&nbsp;</td>
               <td class="border border-slate-900 px-2 py-1">&nbsp;</td>
-              <td class="border border-slate-900 px-2.5 py-1">&nbsp;</td>
-              <td class="border border-slate-900 px-2 py-1">&nbsp;</td>
-              <td class="border border-slate-900 px-2 py-1">&nbsp;</td>
+              <td class="border border-slate-900 px-1.5 py-1">&nbsp;</td>
+              <td class="border border-slate-900 px-1.5 py-1">&nbsp;</td>
               <td class="border border-slate-900 px-2 py-1">&nbsp;</td>
             </tr>`;
         }
       }
 
-      const localSig = state.localSigCache[docNo] || '';
-      const docPhotos = getDocPhotos(r);
-
+      const photos = Array.isArray(p.ph) ? p.ph.filter(Boolean) : [];
       let evidenceSectionHtml = '';
-      if (includeEvidence) {
+      if (p.ev) {
         let photoHtml = '';
-        if (docPhotos.length >= 2) {
+        if (photos.length >= 2) {
           photoHtml = `
             <div class="grid grid-cols-2 gap-3 pt-1">
               <div class="border border-slate-300 rounded p-1.5 text-center space-y-1">
                 <p class="text-[11px] font-semibold text-slate-600">ภาพหลังซ่อมเสร็จ (รูปที่ 1)</p>
-                <img src="${escapeHtml(docPhotos[0].display)}" class="w-full h-36 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 1" />
+                <img src="${escapeHtml(photos[0])}" class="w-full h-36 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 1" />
               </div>
               <div class="border border-slate-300 rounded p-1.5 text-center space-y-1">
                 <p class="text-[11px] font-semibold text-slate-600">ภาพหลังซ่อมเสร็จ (รูปที่ 2)</p>
-                <img src="${escapeHtml(docPhotos[1].display)}" class="w-full h-36 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 2" />
+                <img src="${escapeHtml(photos[1])}" class="w-full h-36 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ 2" />
               </div>
             </div>`;
-        } else if (docPhotos.length === 1) {
+        } else if (photos.length === 1) {
           photoHtml = `
             <div class="border border-slate-300 rounded p-1.5 text-center space-y-1 max-w-sm mx-auto pt-1">
               <p class="text-[11px] font-semibold text-slate-600">ภาพถ่ายหลังซ่อมเสร็จ</p>
-              <img src="${escapeHtml(docPhotos[0].display)}" class="w-full h-40 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ" />
+              <img src="${escapeHtml(photos[0])}" class="w-full h-40 object-cover rounded border border-slate-200" alt="ภาพซ่อมเสร็จ" />
             </div>`;
         } else {
           photoHtml = `<div class="border border-dashed border-slate-300 rounded p-2.5 text-center text-[11px] text-slate-400">(ยังไม่ได้แนบภาพถ่ายหลังซ่อมเสร็จ)</div>`;
         }
 
-        const gpsStr = (r.Job_Lat && r.Job_Lng) ? `${Number(r.Job_Lat).toFixed(6)}, ${Number(r.Job_Lng).toFixed(6)}` : 'ไม่ได้ระบุพิกัด';
         evidenceSectionHtml = `
           <div class="pdf-evidence-block mt-5 pt-3 border-t border-dashed border-slate-400 space-y-2 text-xs">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="font-bold text-slate-800">หลักฐานประกอบการซ่อมบำรุง (เพื่อการติดตามจุดซ่อมซ้ำ)</p>
-              <span class="text-[11px] text-slate-600">มูลค่าวัสดุรวม ${Number(r.Material_Total_Baht || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท</span>
+              <span class="text-[11px] text-slate-600">มูลค่าวัสดุรวม ${Number(p.tot || 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 text-[12px] text-slate-700">
-              <p><b>จุดซ่อม / สถานที่:</b> ${escapeHtml(r.Location_Text || '-')}</p>
-              <p><b>พิกัด GPS:</b> ${escapeHtml(gpsStr)}</p>
-              <p><b>ผู้แจ้งซ่อม / เบอร์โทร:</b> ${escapeHtml(r.Work_Order || '-')}</p>
-              <p><b>หมวดงาน:</b> ${escapeHtml(r.Budget_Code || 'ซ่อมบำรุงปกติ')}</p>
+              <p><b>จุดซ่อม / สถานที่:</b> ${escapeHtml(p.loc || '-')}</p>
+              <p><b>พิกัด GPS:</b> ${escapeHtml(p.gps || 'ไม่ได้ระบุพิกัด')}</p>
+              <p><b>ผู้แจ้งซ่อม / เบอร์โทร:</b> ${escapeHtml(p.wo || '-')}</p>
+              <p><b>หมวดงาน:</b> ${escapeHtml(p.bg || 'ซ่อมบำรุงปกติ')}</p>
             </div>
             ${photoHtml}
           </div>`;
       }
 
-      document.getElementById('pdf-print-sheet').innerHTML = `
+      return `
         <div class="flex justify-end text-sm">
-          <p>เลขที่ <span class="official-dots font-semibold min-w-[115px] text-center">${escapeHtml(r.Doc_No)}</span> / <span class="official-dots font-semibold min-w-[46px] text-center">${escapeHtml(dt.yearBE)}</span></p>
+          <p>เลขที่ <span class="official-dots font-semibold min-w-[115px] text-center">${escapeHtml(p.docNo)}</span> / <span class="official-dots font-semibold min-w-[46px] text-center">${escapeHtml(p.yearBE)}</span></p>
         </div>
 
         <div class="text-center pt-1 pb-2">
@@ -2631,9 +2724,9 @@
 
         <div class="flex justify-end text-sm pt-1">
           <p>
-            วันที่ <span class="official-dots min-w-[42px] text-center">${escapeHtml(dt.day)}</span>
-            เดือน <span class="official-dots min-w-[100px] text-center">${escapeHtml(dt.month)}</span>
-            พ.ศ. <span class="official-dots min-w-[54px] text-center">${escapeHtml(dt.yearBE)}</span>
+            วันที่ <span class="official-dots min-w-[40px] text-center">${escapeHtml(p.day)}</span>
+            เดือน <span class="official-dots min-w-[92px] text-center">${escapeHtml(p.month)}</span>
+            พ.ศ. <span class="official-dots min-w-[50px] text-center">${escapeHtml(p.yearBE)}</span>
           </p>
         </div>
 
@@ -2643,21 +2736,21 @@
         </div>
 
         <div class="text-sm leading-7 pt-1">
-          <p class="indent-12">
-            ตามที่ <span class="official-dots font-semibold min-w-[180px] text-center">${escapeHtml(requesterName)}</span>
-            ตำแหน่ง <span class="official-dots font-semibold min-w-[170px] text-center">${escapeHtml(requesterPos)}</span>
+          <p class="indent-8 sm:indent-12">
+            ตามที่ <span class="official-dots font-semibold min-w-[120px] sm:min-w-[175px] text-center">${escapeHtml(p.reqName)}</span>
+            ตำแหน่ง <span class="official-dots font-semibold min-w-[110px] sm:min-w-[165px] text-center">${escapeHtml(p.reqPos)}</span>
           </p>
           <p>มีความประสงค์ขอเบิกวัสดุของใช้เทศบาลตำบลดอนตรอเพื่อใช้ในราชการ ดังต่อไปนี้ .-</p>
         </div>
 
-        <table class="w-full border-collapse border border-slate-900 text-sm">
+        <table class="w-full border-collapse border border-slate-900 text-xs sm:text-sm">
           <thead>
             <tr class="h-10 font-bold">
-              <th class="border border-slate-900 px-2 py-1.5 w-16 text-center">ลำดับที่</th>
+              <th class="border border-slate-900 px-1.5 py-1.5 w-14 text-center">ลำดับที่</th>
               <th class="border border-slate-900 px-2 py-1.5 text-center">รายการ</th>
-              <th class="border border-slate-900 px-2 py-1.5 w-16 text-center">จำนวน</th>
-              <th class="border border-slate-900 px-2 py-1.5 w-16 text-center">หน่วย</th>
-              <th class="border border-slate-900 px-2 py-1.5 w-44 text-center">หมายเหตุ</th>
+              <th class="border border-slate-900 px-1.5 py-1.5 w-14 text-center">จำนวน</th>
+              <th class="border border-slate-900 px-1.5 py-1.5 w-14 text-center">หน่วย</th>
+              <th class="border border-slate-900 px-2 py-1.5 w-32 sm:w-44 text-center">หมายเหตุ</th>
             </tr>
           </thead>
           <tbody>
@@ -2665,60 +2758,146 @@
           </tbody>
         </table>
 
-        <div class="pt-7 space-y-6 text-sm">
-          <div class="grid grid-cols-2 gap-6 text-center items-end">
+        <div class="pt-6 space-y-6 text-xs sm:text-sm">
+          <div class="grid grid-cols-2 gap-4 sm:gap-8 text-center items-end">
             <div class="space-y-1">
               <div class="h-11 flex items-end justify-center">
-                ${localSig ? `<img src="${localSig}" class="h-11 object-contain" alt="ลายเซ็นผู้เบิก" />` : ''}
+                ${p.sig ? `<img src="${escapeHtml(p.sig)}" class="h-11 object-contain" alt="ลายเซ็นผู้เบิก" />` : ''}
               </div>
-              <p>(ลงชื่อ)....................................................ผู้เบิก</p>
-              <p>(${escapeHtml(requesterName)})</p>
-              <p>${escapeHtml(requesterPos)}</p>
+              <div class="flex items-end justify-center gap-1 whitespace-nowrap">
+                <span>(ลงชื่อ)</span>
+                <span class="flex-1 min-w-[44px] max-w-[155px] border-b border-dotted border-slate-700 mb-1"></span>
+                <span>ผู้เบิก</span>
+              </div>
+              <p>(${escapeHtml(p.reqName)})</p>
+              <p>${escapeHtml(p.reqPos)}</p>
             </div>
             <div class="space-y-1">
               <div class="h-11"></div>
-              <p>(ลงชื่อ)....................................................ผู้จ่าย</p>
-              <p>(${escapeHtml(issuerName)})</p>
-              <p>${escapeHtml(issuerTitle)}</p>
+              <div class="flex items-end justify-center gap-1 whitespace-nowrap">
+                <span>(ลงชื่อ)</span>
+                <span class="flex-1 min-w-[44px] max-w-[155px] border-b border-dotted border-slate-700 mb-1"></span>
+                <span>ผู้จ่าย</span>
+              </div>
+              <p>(${escapeHtml(p.issName)})</p>
+              <p>${escapeHtml(p.issTitle)}</p>
             </div>
           </div>
 
-          <div class="text-center space-y-1 pt-2">
-            <p>(ลงชื่อ)....................................................สั่งจ่ายผู้จ่าย</p>
-            <p>(${escapeHtml(approverName)})</p>
-            <p>${escapeHtml(approverTitle1)}</p>
-            <p>${escapeHtml(approverTitle2)}</p>
+          <div class="text-center space-y-1 pt-2 max-w-xs mx-auto">
+            <div class="flex items-end justify-center gap-1 whitespace-nowrap">
+              <span>(ลงชื่อ)</span>
+              <span class="flex-1 min-w-[60px] max-w-[175px] border-b border-dotted border-slate-700 mb-1"></span>
+              <span>สั่งจ่ายผู้จ่าย</span>
+            </div>
+            <p>(${escapeHtml(p.appName)})</p>
+            <p>${escapeHtml(p.appTitle1)}</p>
+            <p>${escapeHtml(p.appTitle2)}</p>
           </div>
         </div>
 
         ${evidenceSectionHtml}
       `;
+    }
+
+    function openPdfModal(docNo) {
+      const r = state.requisitions.find(x => x.Doc_No === docNo);
+      if (!r) return toast('ไม่พบข้อมูลใบเบิก ' + docNo, true);
+      state.currentPdfDocNo = docNo;
+      state.currentPdfDriveUrl = r.PDF_Url || '';
+
+      const driveBtn = document.getElementById('pdf-drive-link');
+      if (state.currentPdfDriveUrl) {
+        driveBtn.classList.remove('hidden');
+      } else {
+        driveBtn.classList.add('hidden');
+      }
+
+      const includeEvidence = document.getElementById('pdf-include-evidence')?.checked !== false;
+      const payload = buildOfficialRequisitionPayload(docNo, includeEvidence);
+      document.getElementById('pdf-print-sheet').innerHTML = buildOfficialRequisitionHtml(payload);
       document.getElementById('pdf-modal').classList.remove('hidden');
     }
 
-    // =========================================================================
-    // 12. ATTACH AFTER PHOTO MODAL (BACKEND ACTION FALLBACK)
-    // =========================================================================
-    function openAfterPhotoModal(docNo) {
-      state.modalPhotoDocNo = docNo;
-      state.modalPhotoBase64 = '';
-      document.getElementById('ap-doc-no').textContent = docNo;
-      document.getElementById('ap-preview-wrap').classList.add('hidden');
-      document.getElementById('after-photo-modal').classList.remove('hidden');
+    function openDrivePdfExternal() {
+      if (!state.currentPdfDriveUrl) return toast('ยังไม่มีไฟล์ PDF บน Google Drive สำหรับใบเบิกนี้', true);
+      openExternalUrl(state.currentPdfDriveUrl);
     }
 
-    async function handleModalAfterPhoto(ev) {
-      const file = (ev.target.files || [])[0];
-      ev.target.value = '';
-      if (!file) return;
+    async function triggerPrintPdf() {
+      if (!state.currentPdfDocNo) return;
+
+      // หากเปิดบน Chrome / Safari / คอมพิวเตอร์ สั่งพิมพ์ได้ทันที
+      if (!isLineWebView()) {
+        window.print();
+        return;
+      }
+
+      // หากเปิดอยู่ในแอป LINE (LIFF WebView) ซึ่งบล็อก window.print() ให้เปิดหน้า A4 ออกไปที่ Chrome/Safari อัตโนมัติ
+      const includeEvidence = document.getElementById('pdf-include-evidence')?.checked !== false;
+      const payload = buildOfficialRequisitionPayload(state.currentPdfDocNo, includeEvidence);
+      if (!payload) return;
+
+      // แนบเฉพาะลิงก์รูปภาพออนไลน์ (Google Drive) เพื่อไม่ให้ URL ยาวเกินขีดจำกัดมือถือ
+      payload.ph = (payload.ph || []).filter(u => u && !u.startsWith('data:'));
+
+      // ย่อลายเซ็นให้ขนาดเล็กสำหรับส่งข้ามเบราว์เซอร์ (ถ้ารวมแล้วยาวเกินให้เว้นเส้นประ)
+      if (payload.sig && payload.sig.startsWith('data:')) {
+        payload.sig = await shrinkSignatureForUrl(payload.sig);
+      }
+
+      let encoded = encodeBase64Url(JSON.stringify(payload));
+      if (encoded.length > 5500 && payload.sig) {
+        payload.sig = '';
+        encoded = encodeBase64Url(JSON.stringify(payload));
+      }
+
+      const printUrl = `${getCleanRedirectUri()}#print=${encoded}`;
+      toast('กำลังเปิดเบราว์เซอร์ (Chrome/Safari) เพื่อสั่งพิมพ์ / บันทึก PDF...');
+      openExternalUrl(printUrl);
+    }
+
+    function renderStandalonePrintPage() {
       try {
-        const res = await compressAndWatermarkFile(file, `ปิดงาน ${state.modalPhotoDocNo}`);
-        state.modalPhotoBase64 = res.dataUrl;
-        document.getElementById('ap-preview-img').src = res.dataUrl;
-        document.getElementById('ap-preview-meta').textContent = `พร้อมอัปโหลด (${res.sizeKb} KB)`;
-        document.getElementById('ap-preview-wrap').classList.remove('hidden');
+        const hashData = window.location.hash.slice('#print='.length);
+        if (!hashData) return false;
+        const payload = JSON.parse(decodeBase64Url(hashData));
+        if (!payload || !payload.docNo) return false;
+
+        hideLoading();
+        document.title = `ใบเบิกวัสดุ_${payload.docNo}`;
+        document.body.className = 'bg-slate-100 min-h-screen antialiased';
+        document.body.innerHTML = `
+          <div id="standalone-print-root" class="max-w-3xl mx-auto p-3 sm:p-6 space-y-3">
+            <div class="no-print bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-lg flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-sm font-bold">📄 ใบเบิกวัสดุ (กองช่าง) — ${escapeHtml(payload.docNo)}</p>
+                <p class="text-[11px] text-sky-200">เลือกเครื่องพิมพ์เป็น "บันทึกเป็น PDF" (Save as PDF) เพื่อเก็บไฟล์ในเครื่อง</p>
+              </div>
+              <button type="button" onclick="window.print()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow">🖨️ สั่งพิมพ์ / บันทึก PDF</button>
+            </div>
+            <div id="standalone-print-sheet" class="bg-white rounded-xl shadow-xl border border-slate-300 p-6 sm:p-10 text-slate-900 font-sarabun space-y-4">
+              ${buildOfficialRequisitionHtml(payload)}
+            </div>
+          </div>`;
+
+        // รอโหลดฟอนต์และรูปภาพ (สูงสุด 2.5 วินาที) แล้วเด้งหน้าต่างพิมพ์อัตโนมัติ
+        const imgs = Array.from(document.querySelectorAll('#standalone-print-sheet img'));
+        const imgWait = Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
+          img.onload = res;
+          img.onerror = res;
+        })));
+        const fontWait = (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve();
+        Promise.race([
+          Promise.all([fontWait, imgWait]),
+          new Promise(res => setTimeout(res, 2500))
+        ]).then(() => {
+          setTimeout(() => { try { window.print(); } catch (_) {} }, 250);
+        });
+        return true;
       } catch (err) {
-        toast(err.message, true);
+        console.error('Standalone print decode error:', err);
+        return false;
       }
     }
 
