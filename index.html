@@ -233,7 +233,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.19 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.20 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-900 text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -630,7 +630,7 @@
           </div>
           <div>
             <label class="text-[11px] font-semibold text-slate-500">ค้นหาใบเบิก / อุปกรณ์ / ผู้แจ้ง</label>
-            <input id="his-search" type="text" oninput="renderHistoryList()" placeholder="พิมพ์คำค้นหา..." class="sw-input w-full mt-1 px-3 py-2 text-xs" />
+            <input id="his-search" type="text" oninput="debouncedHistoryRows()" placeholder="พิมพ์คำค้นหา..." class="sw-input w-full mt-1 px-3 py-2 text-xs" />
           </div>
         </div>
       </div>
@@ -879,8 +879,10 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.19';
-    const CURRENT_YEAR_BE = new Date().getFullYear() + 543;
+    const APP_VERSION = 'v2.20';
+    const HISTORY_PAGE_SIZE = 40;
+    // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
+    const currentYearBE = () => new Date().getFullYear() + 543;
     const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
     const THAI_MONTHS_FULL = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
     const OFFICIAL_SIGNERS = {
@@ -897,7 +899,7 @@
       [8.1735, 100.0265], [8.1960, 100.0245]
     ];
     const CACHE_KEY = 'pvc_dontro_cache_v2';
-    const BOOT_ACTION_KEY = 'pvc_dontro_boot_action_v2';
+    const BOOT_ACTION_KEY = 'pvc_dontro_boot_action_v3';
     const ACTION_CACHE_KEY = 'pvc_dontro_action_map_v2';
     const LOGIN_LOOP_KEY = 'pvc_dontro_liff_login_ts';
     const DRIVE_PHOTOS_CACHE_KEY = 'pvc_dontro_drive_photos_v2';
@@ -920,6 +922,10 @@
       inventory: [],
       requisitions: [],
       reqItems: [],
+      itemsByDoc: new Map(),
+      serverSynced: false,
+      reloadSeq: 0,
+      historyLimit: HISTORY_PAGE_SIZE,
       ledger: [],
       users: [],
       cart: {},
@@ -943,13 +949,16 @@
 
     let itemFilterTimer = null;
     let stockFilterTimer = null;
+    let historyFilterTimer = null;
+    let drivePhotosCache = null;
     let confirmCallback = null;
     let leafletLoadPromise = null;
 
     // =========================================================================
     // 2. CORE UTILITIES (UI / STORAGE / ESCAPE / DATES / DRIVE IMAGES)
     // =========================================================================
-    function setLoading(text, subText) {
+    // isSaving = true: ไม่แสดงปุ่มโหลดหน้าใหม่ เพราะการรีโหลดระหว่างบันทึกทำให้เกิดรายการซ้ำได้
+    function setLoading(text, subText, isSaving = false) {
       const el = document.getElementById('loading');
       const tEl = document.getElementById('loading-text');
       const sEl = document.getElementById('loading-sub');
@@ -961,7 +970,10 @@
 
       clearTimeout(state.loadingTimer);
       state.loadingTimer = setTimeout(() => {
-        if (el && !el.classList.contains('hidden') && aEl) {
+        if (!el || el.classList.contains('hidden')) return;
+        if (isSaving) {
+          if (sEl) sEl.textContent = 'ยังบันทึกอยู่ กรุณาอย่าปิดหรือโหลดหน้านี้ใหม่';
+        } else if (aEl) {
           aEl.classList.remove('hidden');
         }
       }, 9000);
@@ -1017,6 +1029,7 @@
 
     function escapeAttrJs(val) {
       return String(val == null ? '' : val)
+        .replace(/&/g, '&amp;')
         .replace(/\\/g, '\\\\')
         .replace(/'/g, "\\'")
         .replace(/"/g, '&quot;')
@@ -1025,7 +1038,22 @@
         .replace(/>/g, '&gt;');
     }
 
-    function downloadCsv(content, filename) {
+    function csvCell(val) {
+      let v = String(val == null ? '' : val);
+      // กัน Excel ตีความข้อความที่ผู้ใช้พิมพ์เป็นสูตร (ยกเว้นตัวเลขปกติ เช่น -5)
+      if (/^[=+\-@\t\r]/.test(v) && !/^[+-]?\d+(\.\d+)?$/.test(v)) v = "'" + v;
+      return `"${v.replace(/"/g, '""')}"`;
+    }
+
+    function downloadCsv(content, filename, returnTab) {
+      if (isLineWebView()) {
+        openConfirmDialog(
+          'เปิดในเบราว์เซอร์เพื่อดาวน์โหลด',
+          'เบราว์เซอร์ภายในแอป LINE ไม่รองรับการดาวน์โหลดไฟล์ CSV กดยืนยันเพื่อเปิดระบบใน Chrome/Safari แล้วกดส่งออกอีกครั้ง',
+          () => openExternalUrl(`${window.location.origin}${window.location.pathname}?tab=${returnTab || 'history'}`)
+        );
+        return false;
+      }
       try {
         const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -1036,8 +1064,10 @@
         a.click();
         document.body.removeChild(a);
         setTimeout(() => URL.revokeObjectURL(url), 1500);
+        return true;
       } catch (err) {
         toast('ไม่สามารถส่งออกไฟล์ CSV ได้: ' + err.message, true);
+        return false;
       }
     }
 
@@ -1158,54 +1188,74 @@
 
     function parseThaiDateParts(raw) {
       const s = String(raw || '').trim();
-      const now = new Date();
-      let d = now.getDate();
-      let m = now.getMonth() + 1;
-      let yearAD = now.getFullYear();
-      let timeStr = '';
+      let d = 0, m = 0, yearAD = 0, timeStr = '';
 
-      if (s) {
-        if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
-          const dt = new Date(s);
-          if (!isNaN(dt.getTime())) {
-            d = dt.getDate();
-            m = dt.getMonth() + 1;
-            yearAD = dt.getFullYear();
-            timeStr = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
-          }
-        } else if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
-          const parts = s.slice(0, 10).split('-').map(Number);
-          yearAD = parts[0] > 2400 ? parts[0] - 543 : parts[0];
-          m = parts[1];
-          d = parts[2];
-          const tm = s.match(/(\d{1,2}:\d{2})/);
-          if (tm) timeStr = tm[1];
-        } else {
-          const dm = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-          if (dm) {
-            d = Number(dm[1]);
-            m = Number(dm[2]);
-            const yr = Number(dm[3]);
-            yearAD = yr > 2400 ? yr - 543 : yr;
-          }
-          const tm = s.match(/(\d{1,2}:\d{2})/);
-          if (tm) timeStr = tm[1];
+      const useDate = (dt) => {
+        if (isNaN(dt.getTime())) return;
+        d = dt.getDate();
+        m = dt.getMonth() + 1;
+        yearAD = dt.getFullYear();
+        timeStr = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+      };
+      const readTime = () => {
+        const tm = s.match(/(\d{1,2}:\d{2})/);
+        if (tm) timeStr = tm[1];
+      };
+
+      if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+        useDate(new Date(s));
+      } else if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+        [yearAD, m, d] = s.slice(0, 10).split('-').map(Number);
+        readTime();
+      } else {
+        const dm = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        if (dm) {
+          d = Number(dm[1]);
+          m = Number(dm[2]);
+          yearAD = Number(dm[3]);
+          readTime();
+        } else if (s) {
+          useDate(new Date(s));
         }
       }
+      if (yearAD > 2400) yearAD -= 543;
 
-      if (m < 1 || m > 12) m = now.getMonth() + 1;
-      if (d < 1 || d > 31) d = now.getDate();
+      // อ่านวันที่ไม่ได้: คืนค่าว่าง ไม่เดาเป็นวันนี้ เพราะจะทำให้ใบเบิกและสถิติผิด
+      if (!yearAD || m < 1 || m > 12 || d < 1 || d > 31) {
+        return { valid: false, day: '', month: 0, monthShort: '', monthFull: '', yearAD: 0, yearBE: '', timeStr: '', displayDate: 'ไม่ทราบวันที่' };
+      }
       const yearBE = yearAD + 543;
       return {
+        valid: true,
         day: d,
         month: m,
-        monthShort: THAI_MONTHS_SHORT[m - 1] || '',
-        monthFull: THAI_MONTHS_FULL[m - 1] || '',
+        monthShort: THAI_MONTHS_SHORT[m - 1],
+        monthFull: THAI_MONTHS_FULL[m - 1],
         yearAD,
         yearBE,
         timeStr,
         displayDate: `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${yearBE}${timeStr ? ' ' + timeStr : ''}`
       };
+    }
+
+    function listYearsBE(reqs) {
+      return Array.from(new Set(reqs.map(r => parseThaiDateParts(r.Created_At).yearBE))).filter(Boolean);
+    }
+
+    // อ่านหมู่บ้านจากส่วนต้นของสถานที่ เพื่อไม่ให้ข้อความรายละเอียดทำให้นับซ้ำหลายหมู่
+    function getVillageOf(r) {
+      const t = String((r && r.Location_Text) || '').trim();
+      if (t.startsWith('พื้นที่อื่น')) return '';
+      const m = t.match(/หมู่ที่\s*(\d+)/);
+      return m ? `หมู่ที่ ${m[1]}` : '';
+    }
+
+    function getDocItems(docNo) {
+      return state.itemsByDoc.get(docNo) || [];
+    }
+
+    function getReturnableQty(it) {
+      return Math.max(0, Number(it.Qty_Issued || 0) - Number(it.Qty_Returned_Good || 0) - Number(it.Qty_Returned_Scrap || 0));
     }
 
     function isReqCancelled(r) {
@@ -1266,22 +1316,24 @@
     }
 
     function loadDrivePhotosCache() {
+      if (drivePhotosCache) return drivePhotosCache;
       try {
         const obj = JSON.parse(storageGet(localStorage, DRIVE_PHOTOS_CACHE_KEY) || '{}');
-        return obj && typeof obj === 'object' ? obj : {};
+        drivePhotosCache = obj && typeof obj === 'object' ? obj : {};
       } catch (_) {
-        return {};
+        drivePhotosCache = {};
       }
+      return drivePhotosCache;
     }
 
-    function saveDrivePhotosCacheEntry(docNo, urls) {
+    function saveDrivePhotosCacheEntry(docNo, urls, persist = true) {
       if (!docNo || !Array.isArray(urls)) return;
       const httpsOnly = urls.filter(u => /^https?:\/\//i.test(String(u || '')));
       if (!httpsOnly.length) return;
       const cache = loadDrivePhotosCache();
       const prev = Array.isArray(cache[docNo]) ? cache[docNo] : [];
       cache[docNo] = dedupePhotos([...prev, ...httpsOnly]).slice(0, 2);
-      storageSet(localStorage, DRIVE_PHOTOS_CACHE_KEY, JSON.stringify(cache));
+      if (persist) storageSet(localStorage, DRIVE_PHOTOS_CACHE_KEY, JSON.stringify(cache));
     }
 
     function dedupePhotos(urls) {
@@ -1497,9 +1549,16 @@
       }
     }
 
+    // code: AUTH = ยังไม่ล็อกอิน, UNCERTAIN = ไม่รู้ว่าเซิร์ฟเวอร์บันทึกไปแล้วหรือยัง
+    function makeError(message, code) {
+      const err = new Error(message);
+      err.code = code;
+      return err;
+    }
+
     async function apiCall(action, payload = {}, method = 'POST') {
-      if (!state.profile && state.liffReadyPromise) {
-        await state.liffReadyPromise;
+      if (!(await ensureAuth())) {
+        throw makeError('กรุณาเข้าสู่ระบบด้วย LINE ก่อนใช้งาน', 'AUTH');
       }
       const uid = state.profile ? state.profile.userId : '';
       const displayName = state.profile ? state.profile.displayName : '';
@@ -1548,24 +1607,25 @@
       const timer = setTimeout(() => controller.abort(), timeoutMs);
 
       let resp;
+      let text = '';
       try {
         resp = await fetch(url, { ...options, signal: controller.signal });
+        text = await resp.text();
       } catch (netErr) {
         if (netErr && netErr.name === 'AbortError') {
-          throw new Error('เซิร์ฟเวอร์ตอบกลับช้าเกินกำหนด กรุณาลองใหม่อีกครั้ง');
+          throw makeError('เซิร์ฟเวอร์ตอบกลับช้าเกินกำหนด กรุณาลองใหม่อีกครั้ง', 'UNCERTAIN');
         }
-        throw new Error('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต');
+        throw makeError('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต', 'UNCERTAIN');
       } finally {
         clearTimeout(timer);
       }
 
-      const text = await resp.text();
       let json = null;
       try {
         json = JSON.parse(text);
       } catch (_) {
         const cleanSnippet = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
-        throw new Error(`เซิร์ฟเวอร์ส่งรูปแบบข้อมูลไม่ถูกต้อง (${resp.status}) ${cleanSnippet}`);
+        throw makeError(`เซิร์ฟเวอร์ส่งรูปแบบข้อมูลไม่ถูกต้อง (${resp.status}) ${cleanSnippet}`, 'UNCERTAIN');
       }
 
       if (json && typeof json === 'object') {
@@ -1613,6 +1673,7 @@
     // =========================================================================
     window.addEventListener('error', (ev) => {
       const msg = (ev && ev.message) || 'เกิดข้อผิดพลาดในหน้าเว็บ';
+      if (/ResizeObserver loop/i.test(msg)) return;
       if (!state.booted) {
         hideLoading();
         showGate(`
@@ -1648,6 +1709,7 @@
         this.lastX = 0;
         this.lastY = 0;
         this.savedDataUrl = '';
+        this.inkLength = 0;
         if (this.canvas && this.ctx) {
           this.bindEvents();
           this.resize(false);
@@ -1671,13 +1733,15 @@
           this.ctx.moveTo(p.x, p.y);
           this.ctx.lineTo(p.x + 0.1, p.y + 0.1);
           this.ctx.stroke();
-          this.setSigned(true);
         });
 
         this.canvas.addEventListener('pointermove', (e) => {
           if (!this.drawing) return;
           e.preventDefault();
           const p = getPos(e);
+          // ต้องลากเส้นจริงจึงนับว่าลงชื่อ การแตะโดนโดยไม่ตั้งใจไม่นับ
+          this.inkLength += Math.hypot(p.x - this.lastX, p.y - this.lastY);
+          if (!this.hasInk && this.inkLength >= 30) this.setSigned(true);
           const midX = (this.lastX + p.x) / 2;
           const midY = (this.lastY + p.y) / 2;
           this.ctx.quadraticCurveTo(this.lastX, this.lastY, midX, midY);
@@ -1707,8 +1771,13 @@
           this.savedDataUrl = this.canvas.toDataURL('image/png');
         }
         const dpr = Math.max(window.devicePixelRatio || 1, 1);
-        this.canvas.width = Math.round(rect.width * dpr);
-        this.canvas.height = Math.round(rect.height * dpr);
+        const nextW = Math.round(rect.width * dpr);
+        const nextH = Math.round(rect.height * dpr);
+        // แป้นพิมพ์หรือแถบ URL บนมือถือทำให้เกิด resize บ่อย ถ้าขนาดเท่าเดิมไม่ต้องล้างลายเซ็น
+        if (this.ready && this.canvas.width === nextW && this.canvas.height === nextH) return;
+        this.ready = true;
+        this.canvas.width = nextW;
+        this.canvas.height = nextH;
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         this.ctx.strokeStyle = '#1e3a8a';
         this.ctx.lineWidth = 2.4;
@@ -1743,6 +1812,7 @@
         const rect = this.canvas.getBoundingClientRect();
         this.ctx.clearRect(0, 0, rect.width || this.canvas.width, rect.height || this.canvas.height);
         this.savedDataUrl = '';
+        this.inkLength = 0;
         this.setSigned(false);
       }
 
@@ -1814,6 +1884,8 @@
       document.getElementById('bottom-nav')?.classList.add('hidden');
       document.getElementById('kpi-bar')?.classList.add('hidden');
       document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      ['pdf-modal', 'admin-modal', 'after-photo-modal', 'settings-modal', 'confirm-modal', 'photo-zoom-modal'].forEach(closeModal);
+      ['btn-open-admin', 'btn-open-settings', 'btn-exit-user-view'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
       const gate = document.getElementById('screen-gate');
       if (gate) {
         gate.innerHTML = html;
@@ -1883,7 +1955,7 @@
       const phone = (document.getElementById('reg-phone')?.value || '').trim();
       if (!fullName || !position || !phone) return toast('กรุณากรอกข้อมูลให้ครบทุกช่อง', true);
 
-      setLoading('กำลังส่งคำขอลงทะเบียน...', 'บันทึกข้อมูลไปยัง Google Sheets');
+      setLoading('กำลังส่งคำขอลงทะเบียน...', 'บันทึกข้อมูลไปยัง Google Sheets', true);
       try {
         await apiCallWithFallback(['registerUser', 'register', 'submitRegistration'], {
           fullName,
@@ -2076,6 +2148,18 @@
       });
     }
 
+    // ถ้าเชื่อมต่อ LINE ไม่สำเร็จจะล้าง promise ทิ้ง เพื่อให้ปุ่ม "ลองเชื่อมต่อใหม่" เริ่มใหม่ได้จริง
+    function ensureAuth() {
+      if (state.authReady) return Promise.resolve(true);
+      if (!state.liffReadyPromise) {
+        state.liffReadyPromise = initLiffAuth().then(
+          (ok) => { if (!ok) state.liffReadyPromise = null; return ok; },
+          (err) => { state.liffReadyPromise = null; throw err; }
+        );
+      }
+      return state.liffReadyPromise;
+    }
+
     async function initLiffAuth() {
       if (typeof liff === 'undefined') {
         showLoginGate('ไม่พบไลบรารี LINE LIFF SDK กรุณาเปิดจากแอป LINE หรือตรวจสอบอินเทอร์เน็ต');
@@ -2154,8 +2238,7 @@
           setLoading('1/2 กำลังเชื่อมต่อ LINE LIFF...', `เวอร์ชัน ${APP_VERSION} · กรุณารอสักครู่`);
         }
 
-        state.liffReadyPromise = initLiffAuth();
-        const authOk = await state.liffReadyPromise;
+        const authOk = await ensureAuth();
         if (!authOk) return;
 
         if (optimisticUserId && optimisticUserId !== state.profile.userId) {
@@ -2194,8 +2277,19 @@
         }
       }
 
+      // ลอง POST ก่อนเสมอ เพราะ GET จะแนบ token ของ LINE ไปใน URL
+      let postErr = null;
+      try {
+        const res = await apiCall('getBootstrap', {}, 'POST');
+        saveBootEndpoint('getBootstrap', 'POST');
+        return { res, act: 'getBootstrap', method: 'POST' };
+      } catch (err) {
+        const badFormat = err.code === 'UNCERTAIN' && err.message.startsWith('เซิร์ฟเวอร์ส่งรูปแบบ');
+        if (!isUnknownActionError(err) && !badFormat) throw err;
+        postErr = err;
+      }
+
       const primaryPairs = [
-        { act: 'getBootstrap', method: 'POST' },
         { act: 'getBootstrap', method: 'GET' },
         { act: 'bootstrap', method: 'GET' },
         { act: 'bootstrap', method: 'POST' }
@@ -2207,7 +2301,7 @@
         saveBootEndpoint(hit.act, hit.method);
         return hit;
       } catch (err) {
-        if (!isUnknownActionError(err)) throw err;
+        if (!isUnknownActionError(err)) throw (isUnknownActionError(postErr) ? err : postErr);
       }
 
       const fallbackPairs = [
@@ -2225,12 +2319,15 @@
       return hit;
     }
 
+    // คืนค่า true เมื่อได้ข้อมูลล่าสุดจากเซิร์ฟเวอร์และแสดงผลแล้ว
     async function reloadAll(showSpinner) {
+      const seq = ++state.reloadSeq;
       const refIcon = document.getElementById('refresh-icon');
       if (refIcon) refIcon.classList.add('animate-spin');
       if (showSpinner) setLoading('กำลังซิงก์ข้อมูลล่าสุด...', `เชื่อมต่อ Google Sheets (${APP_VERSION})`);
       try {
         const { res, act, method } = await fetchBootstrapData();
+        if (seq !== state.reloadSeq) return false; // มีคำขอใหม่กว่าแล้ว ไม่เอาข้อมูลเก่ามาทับ
         const data = unwrapApiData(res);
         const topKeys = Object.keys(res || {}).join(',');
         const stTxt = (res && (res.status || (res.ok ? 'ok' : ''))) || '';
@@ -2250,30 +2347,36 @@
         };
 
         if (!user || data.isRegistered === false || data.registered === false) {
+          storageRemove(localStorage, CACHE_KEY);
           showRegisterGate();
-          return;
+          return false;
         }
+        if (user.Status !== 'ACTIVE') storageRemove(localStorage, CACHE_KEY);
         if (user.Status === 'PENDING') {
           showStatusGate('⏳', 'รอผู้ดูแลระบบอนุมัติสิทธิ์', `บัญชี ${user.Full_Name || state.profile?.displayName || ''} อยู่ระหว่างรอ Admin เปิดใช้งาน กรุณาติดต่อกองช่างหรือกดตรวจสอบอีกครั้งภายหลัง`, false);
-          return;
+          return false;
         }
         if (user.Status === 'INACTIVE' || user.Status === 'DISABLED' || user.Status === 'REJECTED') {
           showStatusGate('🚫', 'บัญชีถูกระงับการใช้งาน', 'บัญชีนี้ถูกปิดการใช้งานในระบบ กรุณาติดต่อผู้ดูแลระบบกองช่าง ทต.ดอนตรอ', true);
-          return;
+          return false;
         }
 
         saveBootstrapCache(normalized);
         applyBootstrapData(normalized, true);
+        state.serverSynced = true;
         if (showSpinner) toast('✅ อัปเดตข้อมูลล่าสุดแล้ว');
+        return true;
       } catch (err) {
+        if (seq !== state.reloadSeq || err.code === 'AUTH') return false;
         const msg = (err && err.message) || 'โหลดข้อมูลไม่สำเร็จ';
         if (!state.booted) {
           showStatusGate('⚠️', 'ไม่สามารถโหลดข้อมูลระบบได้', msg, true);
         } else {
           toast(msg, true);
         }
+        return false;
       } finally {
-        if (refIcon) refIcon.classList.remove('animate-spin');
+        if (refIcon && seq === state.reloadSeq) refIcon.classList.remove('animate-spin');
         if (showSpinner) hideLoading();
       }
     }
@@ -2284,6 +2387,11 @@
       state.inventory = Array.isArray(data.inventory) ? data.inventory : [];
       state.requisitions = Array.isArray(data.requisitions) ? data.requisitions : [];
       state.reqItems = Array.isArray(data.reqItems) ? data.reqItems : [];
+      state.itemsByDoc = new Map();
+      state.reqItems.forEach(it => {
+        if (!state.itemsByDoc.has(it.Doc_No)) state.itemsByDoc.set(it.Doc_No, []);
+        state.itemsByDoc.get(it.Doc_No).push(it);
+      });
       state.ledger = Array.isArray(data.ledger) ? data.ledger : [];
       state.users = Array.isArray(data.users) ? data.users : [];
       state.isAdmin = String((state.user && state.user.Role) || '').toLowerCase() === 'admin';
@@ -2297,10 +2405,13 @@
           ...extractUrlsFromAny(r.Photo_After_2_Url),
           ...extractUrlsFromAny(r.Photo_Before_Url)
         ].filter(u => /^https?:\/\//i.test(u));
-        if (urls.length) saveDrivePhotosCacheEntry(r.Doc_No, urls);
+        if (urls.length) saveDrivePhotosCacheEntry(r.Doc_No, urls, false);
       });
+      storageSet(localStorage, DRIVE_PHOTOS_CACHE_KEY, JSON.stringify(loadDrivePhotosCache()));
 
-      document.getElementById('screen-gate')?.classList.add('hidden');
+      const gateEl = document.getElementById('screen-gate');
+      const wasGated = !!gateEl && !gateEl.classList.contains('hidden');
+      gateEl?.classList.add('hidden');
       document.getElementById('bottom-nav')?.classList.remove('hidden');
       document.getElementById('kpi-bar')?.classList.remove('hidden');
 
@@ -2320,17 +2431,22 @@
 
       if (!state.booted) {
         state.booted = true;
-        sigPads.withdraw = new SignaturePadController('w-sig-canvas', 'w-sig-box', 'w-sig-badge');
-        sigPads.ret = new SignaturePadController('r-sig-canvas', 'r-sig-box', 'r-sig-badge');
+        // สร้างครั้งเดียว ไม่ผูก event ซ้ำเมื่อสลับบัญชี
+        if (!sigPads.withdraw) sigPads.withdraw = new SignaturePadController('w-sig-canvas', 'w-sig-box', 'w-sig-badge');
+        if (!sigPads.ret) sigPads.ret = new SignaturePadController('r-sig-canvas', 'r-sig-box', 'r-sig-badge');
         renderAfterPhotoSlots();
         renderCart();
         applyInitialRoute(state.initialRoute);
       } else if (refreshActiveView) {
         updateWithdrawItemDropdown();
         renderCart();
-        if (state.activeTab === 'return') renderReturnTab();
+        if (wasGated) switchTab(state.activeTab);
+        else if (state.activeTab === 'return') renderReturnTab();
         else if (state.activeTab === 'stock') renderStockList();
-        else if (state.activeTab === 'history') renderHistoryList();
+        else if (state.activeTab === 'history') {
+          renderAnnualStats(getSelectedHistoryYear());
+          renderHistoryRows();
+        }
         if (state.initialRoute.docNo && !state.initialDocOpened && state.requisitions.some(x => x.Doc_No === state.initialRoute.docNo)) {
           state.initialDocOpened = true;
           openPdfModal(state.initialRoute.docNo);
@@ -2373,11 +2489,11 @@
       const out = state.inventory.filter(i => i.Current_Stock <= 0).length;
       const low = state.inventory.filter(i => i.Current_Stock > 0 && i.Current_Stock <= i.Reorder_Point).length;
       const ready = total - out;
-      const thisYearCases = state.requisitions.filter(r => !isReqCancelled(r) && parseThaiDateParts(r.Created_At).yearBE === CURRENT_YEAR_BE).length;
+      const thisYearCases = state.requisitions.filter(r => !isReqCancelled(r) && parseThaiDateParts(r.Created_At).yearBE === currentYearBE()).length;
       document.getElementById('kpi-total').textContent = total;
       document.getElementById('kpi-ready').textContent = ready;
       document.getElementById('kpi-low').textContent = low + out;
-      document.getElementById('kpi-year-label').textContent = `ซ่อมปี ${CURRENT_YEAR_BE}`;
+      document.getElementById('kpi-year-label').textContent = `ซ่อมปี ${currentYearBE()}`;
       document.getElementById('kpi-docs').textContent = `${thisYearCases} เคส`;
     }
 
@@ -2410,7 +2526,7 @@
       switchTab('history', true);
       const sel = document.getElementById('his-year-select');
       if (sel) {
-        sel.value = String(CURRENT_YEAR_BE);
+        sel.value = String(currentYearBE());
         renderHistoryList();
       }
     }
@@ -2530,7 +2646,7 @@
       if (!it) return;
       const next = (state.cart[sku] || 0) + delta;
       if (next <= 0) delete state.cart[sku];
-      else if (next > it.Current_Stock) return toast(`สต็อกไม่พอ (เหลือ ${it.Current_Stock} ${it.Base_Unit})`, true);
+      else if (delta > 0 && next > it.Current_Stock) return toast(`สต็อกไม่พอ (เหลือ ${it.Current_Stock} ${it.Base_Unit})`, true);
       else state.cart[sku] = next;
       renderCart();
       onWithdrawItemChange();
@@ -2543,6 +2659,10 @@
     }
 
     function renderCart() {
+      // ตัดรายการที่ถูกลบออกจากคลังแล้ว
+      Object.keys(state.cart).forEach(sku => {
+        if (state.booted && !state.inventory.some(i => i.SKU === sku)) delete state.cart[sku];
+      });
       const keys = Object.keys(state.cart);
       document.getElementById('w-cart-count').textContent = keys.length;
       const listEl = document.getElementById('w-cart-list');
@@ -2565,6 +2685,7 @@
             <div class="min-w-0">
               <p class="font-bold text-slate-800 truncate">${escapeHtml(it.Item_Name)}</p>
               <p class="text-[11px] text-slate-500">${line.toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท (${escapeHtml(it.Base_Unit)})</p>
+              ${qty > it.Current_Stock ? `<p class="text-[11px] text-rose-600 font-bold">สต็อกเหลือ ${it.Current_Stock} กรุณาลดจำนวน</p>` : ''}
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button" onclick="changeCartQty('${escapeAttrJs(sku)}', -1)" class="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 font-bold">−</button>
@@ -2586,10 +2707,18 @@
         const res = await liff.scanCodeV2();
         const code = String((res && res.value) || '').trim();
         if (!code) return;
-        const hit = state.inventory.find(i => i.SKU.toLowerCase() === code.toLowerCase() || i.Item_Name.toLowerCase().includes(code.toLowerCase()));
+        const key = code.toLowerCase();
+        let hit = state.inventory.find(i => i.SKU.toLowerCase() === key);
+        if (!hit) {
+          const similar = state.inventory.filter(i => i.Item_Name.toLowerCase().includes(key));
+          if (similar.length > 1) return toast(`"${code}" ตรงกับอุปกรณ์ ${similar.length} รายการ กรุณาเลือกจากรายการแทน`, true);
+          hit = similar[0];
+        }
         if (!hit) return toast(`ไม่พบรหัสอุปกรณ์ "${code}" ในคลัง`, true);
         if (hit.Current_Stock <= 0) return toast(`${hit.Item_Name} หมดคลัง`, true);
-        state.cart[hit.SKU] = Math.min(hit.Current_Stock, (state.cart[hit.SKU] || 0) + 1);
+        const nextQty = (state.cart[hit.SKU] || 0) + 1;
+        if (nextQty > hit.Current_Stock) return toast(`สต็อกไม่พอ (เหลือ ${hit.Current_Stock} ${hit.Base_Unit})`, true);
+        state.cart[hit.SKU] = nextQty;
         renderCart();
         onWithdrawItemChange();
         toast(`📷 สแกนพบ ${hit.Item_Name} (+1)`);
@@ -2712,9 +2841,26 @@
       );
     }
 
+    // หลังเน็ตหลุด/หมดเวลา: ตรวจว่าเซิร์ฟเวอร์บันทึกใบเบิกนี้ไปแล้วหรือยัง เพื่อไม่ให้กดซ้ำแล้วตัดสต็อกสองครั้ง
+    async function findSavedRequisition(knownDocs, locationText, items) {
+      if (!(await reloadAll(false)) || !knownDocs) return null;
+      const signature = list => list.map(x => `${x.sku}:${x.qty}`).sort().join('|');
+      const wanted = signature(items);
+      const now = parseThaiDateParts(new Date().toISOString());
+      return state.requisitions.find(r => {
+        if (knownDocs.has(r.Doc_No) || r.Location_Text !== locationText) return false;
+        const dt = parseThaiDateParts(r.Created_At);
+        if (dt.day !== now.day || dt.month !== now.month || dt.yearBE !== now.yearBE) return false;
+        if (r.Requester_User_ID && r.Requester_User_ID !== state.profile?.userId) return false;
+        return signature(getDocItems(r.Doc_No).map(it => ({ sku: it.SKU, qty: it.Qty_Issued }))) === wanted;
+      }) || null;
+    }
+
     async function submitWithdraw() {
       const keys = Object.keys(state.cart);
       if (!keys.length) return toast('กรุณาเลือกอุปกรณ์อย่างน้อย 1 รายการ', true);
+      const short = keys.map(sku => state.inventory.find(i => i.SKU === sku)).find(it => it && state.cart[it.SKU] > it.Current_Stock);
+      if (short) return toast(`${short.Item_Name} สต็อกไม่พอ (เหลือ ${short.Current_Stock} ${short.Base_Unit})`, true);
       const locDetail = (document.getElementById('w-location')?.value || '').trim();
       if (!locDetail) return toast('กรุณาระบุรายละเอียดจุดซ่อม', true);
 
@@ -2745,31 +2891,41 @@
 
       const btn = document.getElementById('btn-submit-withdraw');
       if (btn) btn.disabled = true;
-      setLoading('กำลังบันทึกใบเบิกและตัดสต็อก...', 'อัปโหลดรูปและลายเซ็นเข้า Google Drive');
+      setLoading('กำลังบันทึกใบเบิกและตัดสต็อก...', 'อัปโหลดรูปและลายเซ็นเข้า Google Drive', true);
 
+      const knownDocs = state.serverSynced ? new Set(state.requisitions.map(r => r.Doc_No)) : null;
       try {
-        const res = await apiCallWithFallback(['createRequisition', 'submitRequisition', 'withdrawStock', 'createWithdraw'], {
-          items,
-          locationText: fullLocation,
-          Location_Text: fullLocation,
-          budgetCategory: budget,
-          Budget_Category: budget,
-          workOrderNo: combinedReporter,
-          Work_Order_No: combinedReporter,
-          reporterName,
-          reporterPhone,
-          remark: note,
-          note,
-          jobLat: state.gps ? state.gps.lat : '',
-          jobLng: state.gps ? state.gps.lng : '',
-          photoBeforeBase64: '',
-          photoAfterBase64: state.afterPhotos[0] || '',
-          photoAfter2Base64: state.afterPhotos[1] || '',
-          afterPhotos: state.afterPhotos,
-          requesterSignatureBase64: sigData,
-          signatureBase64: sigData,
-          embedSignature: embedSig
-        });
+        let res;
+        try {
+          res = await apiCallWithFallback(['createRequisition', 'submitRequisition', 'withdrawStock', 'createWithdraw'], {
+            items,
+            locationText: fullLocation,
+            Location_Text: fullLocation,
+            budgetCategory: budget,
+            Budget_Category: budget,
+            workOrderNo: combinedReporter,
+            Work_Order_No: combinedReporter,
+            reporterName,
+            reporterPhone,
+            remark: note,
+            note,
+            jobLat: state.gps ? state.gps.lat : '',
+            jobLng: state.gps ? state.gps.lng : '',
+            photoBeforeBase64: '',
+            photoAfterBase64: state.afterPhotos[0] || '',
+            photoAfter2Base64: state.afterPhotos[1] || '',
+            afterPhotos: state.afterPhotos,
+            requesterSignatureBase64: sigData,
+            signatureBase64: sigData,
+            embedSignature: embedSig
+          });
+        } catch (err) {
+          if (err.code !== 'UNCERTAIN') throw err;
+          setLoading('การเชื่อมต่อขัดข้อง กำลังตรวจสอบว่าบันทึกแล้วหรือยัง...', '', true);
+          const saved = await findSavedRequisition(knownDocs, fullLocation, items);
+          if (!saved) throw new Error('ยังยืนยันผลการบันทึกไม่ได้ กรุณาดูแท็บ "ประวัติการเบิก" ก่อนกดซ้ำ เพื่อไม่ให้ตัดสต็อกสองครั้ง');
+          res = { docNo: saved.Doc_No };
+        }
 
         const d = unwrapApiData(res);
         const docNo = d.docNo || d.Doc_No || (d.requisition && d.requisition.Doc_No) || '';
@@ -2802,7 +2958,7 @@
         await reloadAll(false);
         hideLoading();
         toast(`✅ เบิกอุปกรณ์สำเร็จ ${docNo ? '(' + docNo + ')' : ''}`);
-        if (docNo) openPdfModal(docNo);
+        if (docNo && state.requisitions.some(r => r.Doc_No === docNo)) openPdfModal(docNo);
       } catch (err) {
         hideLoading();
         toast(err.message || 'บันทึกใบเบิกไม่สำเร็จ', true);
@@ -2817,7 +2973,11 @@
     function renderReturnTab() {
       const sel = document.getElementById('ret-doc');
       if (!sel) return;
-      const docs = state.requisitions.filter(r => !isReqCancelled(r));
+      const docs = state.requisitions.filter(r => {
+        if (isReqCancelled(r)) return false;
+        const its = getDocItems(r.Doc_No);
+        return !its.length || its.some(it => getReturnableQty(it) > 0); // ซ่อนใบที่คืนครบแล้ว
+      });
       const prev = sel.value;
       sel.innerHTML = docs.map(r =>
         `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Location_Text || '')} (${escapeHtml(r.Requester_Name || '')})</option>`
@@ -2831,15 +2991,21 @@
       const docNo = document.getElementById('ret-doc')?.value || '';
       const wrap = document.getElementById('ret-items');
       if (!wrap) return;
-      const items = state.reqItems.filter(it => it.Doc_No === docNo);
+      // เก็บจำนวนที่พิมพ์ค้างไว้ เมื่อข้อมูลถูกซิงก์ใหม่ระหว่างกรอก
+      const typed = { good: {}, scrap: {} };
+      if (wrap.dataset.docNo === docNo) {
+        wrap.querySelectorAll('[data-ret-good]').forEach(el => { typed.good[el.dataset.retGood] = el.value; });
+        wrap.querySelectorAll('[data-ret-scrap]').forEach(el => { typed.scrap[el.dataset.retScrap] = el.value; });
+      }
+      wrap.dataset.docNo = docNo;
+      const items = getDocItems(docNo);
       if (!items.length) {
         wrap.innerHTML = '<p class="text-xs text-slate-400 text-center py-4 bg-slate-50 rounded-xl border border-slate-200">ไม่พบรายการวัสดุในใบเบิกนี้</p>';
         return;
       }
       wrap.innerHTML = items.map(it => {
         const issued = Number(it.Qty_Issued || 0);
-        const alreadyRet = Number(it.Qty_Returned_Good || 0) + Number(it.Qty_Returned_Scrap || 0);
-        const rem = Math.max(0, issued - alreadyRet);
+        const rem = getReturnableQty(it);
         return `
           <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
             <div class="flex justify-between items-center gap-2">
@@ -2849,11 +3015,11 @@
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="text-[11px] text-emerald-700 font-semibold">คืนของดีเข้าคลัง</label>
-                <input type="number" min="0" max="${rem}" value="0" data-ret-good="${escapeHtml(it.SKU)}" class="sw-input w-full mt-0.5 px-2.5 py-1.5 font-bold" />
+                <input type="number" min="0" max="${rem}" value="${escapeHtml(typed.good[it.SKU] || 0)}" data-ret-good="${escapeHtml(it.SKU)}" class="sw-input w-full mt-0.5 px-2.5 py-1.5 font-bold" />
               </div>
               <div>
                 <label class="text-[11px] text-rose-600 font-semibold">ซากชำรุด</label>
-                <input type="number" min="0" max="${rem}" value="0" data-ret-scrap="${escapeHtml(it.SKU)}" class="sw-input w-full mt-0.5 px-2.5 py-1.5 font-bold" />
+                <input type="number" min="0" max="${rem}" value="${escapeHtml(typed.scrap[it.SKU] || 0)}" data-ret-scrap="${escapeHtml(it.SKU)}" class="sw-input w-full mt-0.5 px-2.5 py-1.5 font-bold" />
               </div>
             </div>
           </div>`;
@@ -2880,9 +3046,10 @@
       const sigData = sigPads.ret ? sigPads.ret.toDataURL() : '';
       if (!sigData) return toast('กรุณาลงลายมือชื่อผู้คืนอุปกรณ์', true);
 
-      const docItems = state.reqItems.filter(it => it.Doc_No === docNo);
+      const docItems = getDocItems(docNo);
       const scrapInputs = Array.from(document.querySelectorAll('[data-ret-scrap]'));
       const items = [];
+      let overMsg = '';
       document.querySelectorAll('[data-ret-good]').forEach(el => {
         const sku = el.dataset.retGood;
         const qtyGood = Math.max(0, Number(el.value || 0));
@@ -2890,6 +3057,8 @@
         const qtyScrap = Math.max(0, Number(scrapEl ? scrapEl.value : 0));
         if (qtyGood > 0 || qtyScrap > 0) {
           const itemMeta = docItems.find(it => it.SKU === sku) || state.inventory.find(it => it.SKU === sku);
+          const rem = docItems.filter(it => it.SKU === sku).reduce((sum, it) => sum + getReturnableQty(it), 0);
+          if (qtyGood + qtyScrap > rem) overMsg = `${itemMeta?.Item_Name || sku}: คืนของดี + ซากชำรุดรวม ${qtyGood + qtyScrap} เกินจำนวนที่คืนได้ (${rem})`;
           items.push({
             sku,
             SKU: sku,
@@ -2908,6 +3077,10 @@
       });
 
       if (!items.length) return toast('กรุณากรอกจำนวนที่คืนอย่างน้อย 1 รายการ', true);
+      if (overMsg) {
+        showReturnError(overMsg);
+        return toast('จำนวนที่คืนเกินยอดที่เบิก', true);
+      }
 
       const noteText = (document.getElementById('ret-note')?.value || '').trim();
       const btn = document.getElementById('btn-submit-return');
@@ -2930,7 +3103,7 @@
         'returnStock'
       ];
 
-      setLoading('กำลังบันทึกการคืนอุปกรณ์...', `อัปเดตยอดสต็อกและบัญชี Ledger (${APP_VERSION})`);
+      setLoading('กำลังบันทึกการคืนอุปกรณ์...', `อัปเดตยอดสต็อกและบัญชี Ledger (${APP_VERSION})`, true);
       try {
         await apiCallWithFallback(returnActions, {
           docNo,
@@ -2950,15 +3123,21 @@
           signature: sigData
         });
         document.getElementById('ret-note').value = '';
+        document.getElementById('ret-items').innerHTML = '';
         if (sigPads.ret) sigPads.ret.clear();
         await reloadAll(false);
         hideLoading();
         toast(`✅ บันทึกการคืนอุปกรณ์ใบเบิก ${docNo} เรียบร้อยแล้ว`);
         renderReturnTab();
       } catch (err) {
+        let msg = err.message || 'บันทึกการคืนอุปกรณ์ไม่สำเร็จ';
+        if (err.code === 'UNCERTAIN') {
+          await reloadAll(false);
+          msg = 'ยังยืนยันผลการบันทึกไม่ได้ กรุณาดูจำนวน "คืนได้อีก" ของใบเบิกนี้ก่อนกดซ้ำ';
+        }
         hideLoading();
-        showReturnError(err.message || 'บันทึกการคืนอุปกรณ์ไม่สำเร็จ');
-        toast(err.message || 'บันทึกการคืนอุปกรณ์ไม่สำเร็จ', true);
+        showReturnError(msg);
+        toast(msg, true);
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -3014,16 +3193,16 @@
     function populateYearDropdown() {
       const sel = document.getElementById('his-year-select');
       if (!sel) return;
-      const prev = sel.value || String(CURRENT_YEAR_BE);
+      const prev = sel.value || String(currentYearBE());
       const years = Array.from(new Set([
-        CURRENT_YEAR_BE,
-        ...state.requisitions.map(r => parseThaiDateParts(r.Created_At).yearBE)
+        currentYearBE(),
+        ...listYearsBE(state.requisitions)
       ])).sort((a, b) => b - a);
 
       sel.innerHTML = years.map(y =>
-        `<option value="${y}">${y === CURRENT_YEAR_BE ? `ปี ${y} (ปีนี้)` : `ปี ${y}`}</option>`
+        `<option value="${y}">${y === currentYearBE() ? `ปี ${y} (ปีนี้)` : `ปี ${y}`}</option>`
       ).join('') + `<option value="ALL">ทุกปี (${years.length} ปี)</option>`;
-      sel.value = Array.from(sel.options).some(o => o.value === prev) ? prev : String(CURRENT_YEAR_BE);
+      sel.value = Array.from(sel.options).some(o => o.value === prev) ? prev : String(currentYearBE());
     }
 
     function renderAnnualStats(selectedYear) {
@@ -3037,7 +3216,7 @@
 
       const vCounts = DONTRO_VILLAGES.map(v => ({
         short: v,
-        count: list.filter(r => String(r.Location_Text || '').includes(v)).length
+        count: list.filter(r => getVillageOf(r) === v).length
       }));
       const topVillage = [...vCounts].sort((a, b) => b.count - a.count)[0];
 
@@ -3056,7 +3235,7 @@
           diffBadge = `<span class="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[9px] font-bold">พ.ศ. ${yearNum}</span>`;
         }
       } else {
-        const yCnt = Math.max(1, new Set(activeAll.map(r => parseThaiDateParts(r.Created_At).yearBE)).size);
+        const yCnt = Math.max(1, listYearsBE(activeAll).length);
         diffBadge = `<span class="inline-block mt-1 px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[9px] font-bold">เฉลี่ย ${(caseCount / yCnt).toFixed(1)}/ปี</span>`;
       }
 
@@ -3106,7 +3285,7 @@
       } else {
         chartTitle.textContent = 'เปรียบเทียบจำนวนเคสซ่อมแต่ละปี พ.ศ.';
         chartSub.textContent = 'กดแท่งเพื่อดูรายเดือน';
-        const years = Array.from(new Set(activeAll.map(r => parseThaiDateParts(r.Created_At).yearBE))).sort((a, b) => a - b);
+        const years = listYearsBE(activeAll).sort((a, b) => a - b);
         const yData = years.map(y => {
           const sub = activeAll.filter(r => parseThaiDateParts(r.Created_At).yearBE === y);
           return { year: y, count: sub.length, cost: sub.reduce((s, r) => s + Number(r.Material_Total_Baht || 0), 0) };
@@ -3114,7 +3293,7 @@
         const maxY = Math.max(1, ...yData.map(d => d.count));
         chartEl.innerHTML = `<div class="space-y-2">${yData.map(d => {
           const pct = Math.max(10, Math.round((d.count / maxY) * 100));
-          const isCur = d.year === CURRENT_YEAR_BE;
+          const isCur = d.year === currentYearBE();
           return `
             <button type="button" onclick="document.getElementById('his-year-select').value='${d.year}';renderHistoryList();" class="w-full text-left space-y-1">
               <div class="flex justify-between text-[11px] font-bold">
@@ -3172,18 +3351,39 @@
         : '<p class="text-[10px] text-slate-400">ยังไม่มีรายการเบิกวัสดุ</p>';
     }
 
-    function renderHistoryList() {
-      const yearVal = document.getElementById('his-year-select')?.value || String(CURRENT_YEAR_BE);
-      renderAnnualStats(yearVal);
+    function getSelectedHistoryYear() {
+      return document.getElementById('his-year-select')?.value || String(currentYearBE());
+    }
 
+    function renderHistoryList() {
+      state.historyLimit = HISTORY_PAGE_SIZE;
+      renderAnnualStats(getSelectedHistoryYear());
+      renderHistoryRows();
+    }
+
+    function debouncedHistoryRows() {
+      clearTimeout(historyFilterTimer);
+      historyFilterTimer = setTimeout(() => {
+        state.historyLimit = HISTORY_PAGE_SIZE;
+        renderHistoryRows();
+      }, 150);
+    }
+
+    function showMoreHistory() {
+      state.historyLimit += HISTORY_PAGE_SIZE;
+      renderHistoryRows();
+    }
+
+    function renderHistoryRows() {
+      const yearVal = getSelectedHistoryYear();
       const village = document.getElementById('his-village-select')?.value || 'ALL';
       const q = (document.getElementById('his-search')?.value || '').toLowerCase().trim();
 
       const rows = state.requisitions.filter(r => {
         if (yearVal !== 'ALL' && parseThaiDateParts(r.Created_At).yearBE !== Number(yearVal)) return false;
-        if (village !== 'ALL' && !String(r.Location_Text || '').includes(village)) return false;
+        if (village !== 'ALL' && getVillageOf(r) !== village) return false;
         if (!q) return true;
-        const itemsText = state.reqItems.filter(it => it.Doc_No === r.Doc_No).map(it => it.Item_Name).join(' ');
+        const itemsText = getDocItems(r.Doc_No).map(it => it.Item_Name).join(' ');
         const rep = parseReporterInfo(r);
         return (`${r.Doc_No} ${r.Location_Text} ${r.Requester_Name} ${rep.name} ${rep.phone} ${itemsText}`).toLowerCase().includes(q);
       });
@@ -3191,9 +3391,10 @@
       const badge = document.getElementById('his-count-badge');
       if (badge) badge.textContent = rows.length;
 
-      document.getElementById('his-list').innerHTML = rows.map(r => {
+      const moreCount = rows.length - state.historyLimit;
+      document.getElementById('his-list').innerHTML = (rows.slice(0, state.historyLimit).map(r => {
         const dt = parseThaiDateParts(r.Created_At);
-        const items = state.reqItems.filter(it => it.Doc_No === r.Doc_No);
+        const items = getDocItems(r.Doc_No);
         const photos = getDocPhotos(r);
         const rep = parseReporterInfo(r);
         const cancelled = isReqCancelled(r);
@@ -3228,7 +3429,9 @@
               ${photos.map((pUrl, idx) => `<button type="button" onclick="openPhotoZoom('${escapeAttrJs(r.Doc_No)} — รูปซ่อมเสร็จ #${idx + 1}', '${escapeAttrJs(pUrl)}')" class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold">🖼️ รูป ${idx + 1}</button>`).join('')}
             </div>
           </div>`;
-      }).join('') || '<div class="sw-card p-6 text-center text-xs text-slate-400 col-span-full">ไม่พบประวัติใบเบิกตามเงื่อนไข</div>';
+      }).join('') || '<div class="sw-card p-6 text-center text-xs text-slate-400 col-span-full">ไม่พบประวัติใบเบิกตามเงื่อนไข</div>') + (moreCount > 0
+        ? `<button type="button" onclick="showMoreHistory()" class="col-span-full py-3 rounded-2xl bg-white hover:bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">แสดงเพิ่ม (เหลืออีก ${moreCount} ใบ)</button>`
+        : '');
     }
 
     function exportHistoryCsv() {
@@ -3241,16 +3444,15 @@
           const dt = parseThaiDateParts(r.Created_At);
           const rep = parseReporterInfo(r);
           return [dt.yearBE, r.Doc_No, dt.displayDate, r.Requester_Name, r.Location_Text, rep.name, rep.phone, r.Budget_Category, r.Status, r.Material_Total_Baht]
-            .map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',');
+            .map(csvCell).join(',');
         })
       );
-      downloadCsv(rows.join('\n'), `PVC_History_DonTro_${yearVal}.csv`);
-      toast('📥 ส่งออกประวัติการเบิก CSV เรียบร้อย');
+      if (downloadCsv(rows.join('\n'), `PVC_History_DonTro_${yearVal}.csv`)) toast('📥 ส่งออกประวัติการเบิก CSV เรียบร้อย');
     }
 
     function exportAnnualStatsCsv() {
       const active = state.requisitions.filter(r => !isReqCancelled(r));
-      const years = Array.from(new Set(active.map(r => parseThaiDateParts(r.Created_At).yearBE))).sort((a, b) => b - a);
+      const years = listYearsBE(active).sort((a, b) => b - a);
       const rows = ['ปี พ.ศ.,จำนวนเคสซ่อมรวม,มูลค่าวัสดุรวม(บาท),ม.ค.,ก.พ.,มี.ค.,เม.ย.,พ.ค.,มิ.ย.,ก.ค.,ส.ค.,ก.ย.,ต.ค.,พ.ย.,ธ.ค.'];
       years.forEach(y => {
         const sub = active.filter(r => parseThaiDateParts(r.Created_At).yearBE === y);
@@ -3259,8 +3461,7 @@
         const cost = sub.reduce((s, r) => s + Number(r.Material_Total_Baht || 0), 0);
         rows.push(`${y},${sub.length},${cost},${mCounts.join(',')}`);
       });
-      downloadCsv(rows.join('\n'), 'PVC_Annual_Repair_Stats_DonTro.csv');
-      toast('📊 ส่งออกสรุปสถิติการซ่อมรายปี CSV เรียบร้อย');
+      if (downloadCsv(rows.join('\n'), 'PVC_Annual_Repair_Stats_DonTro.csv')) toast('📊 ส่งออกสรุปสถิติการซ่อมรายปี CSV เรียบร้อย');
     }
 
     // =========================================================================
@@ -3327,7 +3528,7 @@
 
       const btn = document.getElementById('ap-submit-btn');
       if (btn) btn.disabled = true;
-      setLoading('กำลังอัปโหลดรูปซ่อมเสร็จ...', docNo);
+      setLoading('กำลังอัปโหลดรูปซ่อมเสร็จ...', docNo, true);
 
       try {
         const res = await apiCallWithFallback(
@@ -3381,7 +3582,7 @@
     // =========================================================================
     function buildOfficialRequisitionPayload(r, includeEvidence, sigUrlOverride) {
       const dt = parseThaiDateParts(r.Created_At);
-      const items = state.reqItems.filter(it => it.Doc_No === r.Doc_No).map(it => ({
+      const items = getDocItems(r.Doc_No).map(it => ({
         name: it.Item_Name,
         qty: it.Qty_Issued,
         unit: it.Unit,
@@ -3684,9 +3885,11 @@
     function renderAdminReceive() {
       const sel = document.getElementById('rec-sku');
       if (!sel) return;
+      const prev = sel.value;
       sel.innerHTML = state.inventory.map(i =>
         `<option value="${escapeHtml(i.SKU)}">${escapeHtml(i.Item_Name)} (เหลือ ${i.Current_Stock} ${escapeHtml(i.Base_Unit)})</option>`
       ).join('');
+      if (state.inventory.some(i => i.SKU === prev)) sel.value = prev;
       updateReceivePreview();
     }
 
@@ -3713,7 +3916,8 @@
       const note = (document.getElementById('rec-note')?.value || '').trim();
 
       if (!sku || qty <= 0) return toast('กรุณาเลือกอุปกรณ์และระบุจำนวนรับเข้า', true);
-      setLoading('กำลังบันทึกรับวัสดุเข้าคลัง...', 'อัปเดตยอดสต็อก');
+      if (unitCost && !(Number(unitCost) >= 0)) return toast('ต้นทุนต่อหน่วยต้องไม่ติดลบ', true);
+      setLoading('กำลังบันทึกรับวัสดุเข้าคลัง...', 'อัปเดตยอดสต็อก', true);
       try {
         await apiCallWithFallback(['receiveStock', 'addStock'], {
           sku,
@@ -3733,8 +3937,13 @@
         renderAdminReceive();
         toast('✅ บันทึกรับวัสดุเข้าคลังเรียบร้อยแล้ว');
       } catch (err) {
+        let msg = err.message;
+        if (err.code === 'UNCERTAIN') {
+          await reloadAll(false);
+          msg = 'ยังยืนยันผลการบันทึกไม่ได้ กรุณาดูแท็บ Ledger ก่อนกดซ้ำ เพื่อไม่ให้รับของเข้าซ้ำ';
+        }
         hideLoading();
-        toast(err.message, true);
+        toast(msg, true);
       }
     }
 
@@ -3774,7 +3983,7 @@
     }
 
     async function executeVoid(docNo, reason) {
-      setLoading('กำลังยกเลิกใบเบิกและคืนสต็อก...', docNo);
+      setLoading('กำลังยกเลิกใบเบิกและคืนสต็อก...', docNo, true);
       try {
         await apiCallWithFallback(['voidRequisition', 'cancelRequisition', 'voidDoc'], {
           docNo,
@@ -3797,11 +4006,10 @@
       const rows = ['Ledger_ID,Timestamp,Tx_Type,Ref_Doc_No,SKU,Item_Name,Qty_Change,Stock_After,Actor_Name,Note'].concat(
         state.ledger.map(l =>
           [l.Ledger_ID, l.Timestamp, l.Tx_Type, l.Ref_Doc_No, l.SKU, l.Item_Name, l.Qty_Base_Change, l.Stock_After, l.Actor_Name, l.Note]
-            .map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')
+            .map(csvCell).join(',')
         )
       );
-      downloadCsv(rows.join('\n'), 'PVC_Ledger_DonTro.csv');
-      toast('📥 ส่งออกบัญชี Ledger CSV เรียบร้อย');
+      if (downloadCsv(rows.join('\n'), 'PVC_Ledger_DonTro.csv', 'ledger')) toast('📥 ส่งออกบัญชี Ledger CSV เรียบร้อย');
     }
 
     function ensureLeafletLoaded() {
@@ -3946,7 +4154,7 @@
     async function saveUserRoleStatus(targetUserId) {
       const role = document.getElementById('ur-' + targetUserId)?.value;
       const status = document.getElementById('us-' + targetUserId)?.value;
-      setLoading('กำลังบันทึกสิทธิ์ผู้ใช้งาน...', '');
+      setLoading('กำลังบันทึกสิทธิ์ผู้ใช้งาน...', '', true);
       try {
         await apiCallWithFallback(['updateUser', 'updateUserRole', 'saveUser'], { targetUserId, targetLineUserId: targetUserId, role, status });
         await reloadAll(false);
@@ -3986,7 +4194,7 @@
         WAREHOUSE_LNG: (document.getElementById('cfg-WAREHOUSE_LNG')?.value || '').trim(),
         DRIVE_SHARING_MODE: document.getElementById('cfg-DRIVE_SHARING_MODE')?.value || 'ANYONE_WITH_LINK'
       };
-      setLoading('กำลังบันทึกการตั้งค่า...', '');
+      setLoading('กำลังบันทึกการตั้งค่า...', '', true);
       try {
         await apiCallWithFallback(['updateConfig', 'saveConfig'], { updates, config: updates });
         closeModal('settings-modal');
