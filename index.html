@@ -241,7 +241,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.24 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.26 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-900 text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -509,6 +509,7 @@
       <div>
         <label class="text-[11px] font-semibold text-slate-500">เลือกเลขที่ใบเบิกอ้างอิง</label>
         <select id="ret-doc" onchange="renderReturnItems()" class="sw-input w-full mt-1 px-3 py-2.5 text-xs sm:text-sm font-medium"></select>
+        <p id="ret-pending-hint" class="hidden mt-1.5 text-[11px] font-semibold text-amber-800"></p>
       </div>
 
       <div id="ret-items" class="space-y-2.5"></div>
@@ -699,7 +700,7 @@
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <h2 class="font-extrabold text-sm sm:text-base truncate">🛡️ แผงผู้ดูแลระบบ — กองช่าง ทต.ดอนตรอ</h2>
-            <p class="text-[11px] text-sky-100 truncate">อนุมัติใบเบิก · รับของเข้า · ยกเลิก/บัญชี · แผนที่ · ผู้ใช้งาน</p>
+            <p class="text-[11px] text-sky-100 truncate">รับของเข้า · ยกเลิก/บัญชี · แผนที่ · ผู้ใช้งาน</p>
           </div>
           <button type="button" onclick="closeModal('admin-modal')" class="shrink-0 px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold">ปิด ✕</button>
         </div>
@@ -892,7 +893,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.24';
+    const APP_VERSION = 'v2.26';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
@@ -1277,22 +1278,28 @@
       return st.includes('VOID') || st.includes('CANCEL') || st.includes('REJECT') || st.includes('ยกเลิก') || st.includes('ไม่อนุมัติ');
     }
 
+    const STATUS_LABELS = {
+      APPROVED: 'เบิกแล้ว', COMPLETED: 'ซ่อมเสร็จ', RETURNED_PARTIAL: 'มีการคืนของ',
+      PENDING_APPROVAL: 'รออนุมัติ', VOIDED: 'ยกเลิก', REJECTED: 'ไม่อนุมัติ'
+    };
+
     function statusBadgeHtml(stRaw) {
       const st = String(stRaw || '').trim();
       const up = st.toUpperCase();
+      const label = STATUS_LABELS[up] || st;
       if (up.includes('VOID') || up.includes('CANCEL') || up.includes('ยกเลิก')) {
-        return `<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">${escapeHtml(st || 'ยกเลิก')}</span>`;
+        return `<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">${escapeHtml(label || 'ยกเลิก')}</span>`;
       }
       if (up.includes('REJECT') || up.includes('ไม่อนุมัติ')) {
-        return `<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">${escapeHtml(st || 'ไม่อนุมัติ')}</span>`;
+        return `<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700">${escapeHtml(label || 'ไม่อนุมัติ')}</span>`;
       }
       if (up.includes('PENDING')) {
-        return `<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">${escapeHtml(st)}</span>`;
+        return `<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">${escapeHtml(label)}</span>`;
       }
       if (up.includes('PARTIAL') || up.includes('คืนบางส่วน')) {
-        return `<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">${escapeHtml(st)}</span>`;
+        return `<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800">${escapeHtml(label)}</span>`;
       }
-      return `<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">${escapeHtml(st || 'สำเร็จ')}</span>`;
+      return `<span class="shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">${escapeHtml(label || 'สำเร็จ')}</span>`;
     }
 
     function parseReporterInfo(r) {
@@ -2331,6 +2338,15 @@
       btnSettings?.classList.toggle('hidden', !showAdminControls);
       btnExit?.classList.toggle('hidden', !(state.isAdmin && state.viewAsUser));
 
+      // แท็บอนุมัติแสดงเฉพาะเมื่อมีใบค้างรออนุมัติ
+      const hasPending = getPendingApprovals().length > 0;
+      const apTab = document.getElementById('atab-approve');
+      if (apTab) {
+        apTab.classList.toggle('hidden', !hasPending);
+        apTab.parentElement.classList.toggle('grid-cols-5', hasPending);
+        apTab.parentElement.classList.toggle('grid-cols-4', !hasPending);
+      }
+
       if (dot) {
         const pendingUsers = state.users.filter(u => u.Status === 'PENDING').length;
         dot.classList.toggle('hidden', pendingUsers + getPendingApprovals().length === 0);
@@ -2820,15 +2836,40 @@
     // =========================================================================
     // 9. TAB 2: RETURN EQUIPMENT
     // =========================================================================
+    // สถานะการคืนของใบเบิก: 'ok' | 'pending' | 'done' | 'none'
+    function getReturnState(r) {
+      if (!r || isReqCancelled(r)) return 'none';
+      if (r.Status === 'PENDING_APPROVAL') return 'pending';
+      const its = getDocItems(r.Doc_No);
+      if (!its.length) return 'none';
+      return its.some(it => getReturnableQty(it) > 0) ? 'ok' : 'done';
+    }
+
+    function returnButtonHtml(r) {
+      const st = getReturnState(r);
+      if (st === 'ok') return `<button type="button" onclick="openReturnFor('${escapeAttrJs(r.Doc_No)}')" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold">↩️ คืนของ</button>`;
+      if (st === 'pending') return '<span class="px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-semibold">⏳ คืนได้หลัง Admin อนุมัติ</span>';
+      if (st === 'done') return '<span class="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-500 font-semibold">✓ คืนครบแล้ว</span>';
+      return '';
+    }
+
+    function openReturnFor(docNo) {
+      switchTab('return', true);
+      const sel = document.getElementById('ret-doc');
+      if (sel) sel.value = docNo;
+      renderReturnItems();
+    }
+
     function renderReturnTab() {
       const sel = document.getElementById('ret-doc');
       if (!sel) return;
-      const docs = state.requisitions.filter(r => {
-        if (isReqCancelled(r)) return false;
-        const its = getDocItems(r.Doc_No);
-        if (['PENDING_APPROVAL'].includes(r.Status)) return false; // ต้องอนุมัติก่อนจึงคืนได้
-        return !its.length || its.some(it => getReturnableQty(it) > 0); // ซ่อนใบที่คืนครบแล้ว
-      });
+      const docs = state.requisitions.filter(r => getReturnState(r) === 'ok');
+      const pending = state.requisitions.filter(r => getReturnState(r) === 'pending').length;
+      const hint = document.getElementById('ret-pending-hint');
+      if (hint) {
+        hint.textContent = pending ? `⏳ มีใบเบิกรออนุมัติ ${pending} ใบ จะคืนของได้หลัง Admin อนุมัติแล้ว` : '';
+        hint.classList.toggle('hidden', !pending);
+      }
       const prev = sel.value;
       sel.innerHTML = docs.map(r =>
         `<option value="${escapeHtml(r.Doc_No)}">${escapeHtml(r.Doc_No)} · ${escapeHtml(r.Location_Text || '')} (${escapeHtml(r.Requester_Name || '')})</option>`
@@ -3237,6 +3278,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5 pt-1">
               <button type="button" onclick="openPdfModal('${escapeAttrJs(r.Doc_No)}')" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold">📄 ใบเบิก A4/PDF</button>
+              ${returnButtonHtml(r)}
               ${!cancelled ? `<button type="button" onclick="openAfterPhotoModal('${escapeAttrJs(r.Doc_No)}')" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold">📷 แนบรูปซ่อมเสร็จ${photos.length ? ` (${photos.length})` : ''}</button>` : ''}
               ${photos.map((pUrl, idx) => `<button type="button" onclick="openPhotoZoom('${escapeAttrJs(r.Doc_No)} — รูปซ่อมเสร็จ #${idx + 1}', '${escapeAttrJs(pUrl)}')" class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold">🖼️ รูป ${idx + 1}</button>`).join('')}
             </div>
@@ -3862,7 +3904,8 @@
             else toast(err.message || 'บันทึกผลการอนุมัติไม่สำเร็จ', true);
           }
           hideLoading();
-          renderAdminApprovals();
+          if (getPendingApprovals().length) renderAdminApprovals();
+          else switchAdminTab('receive');
         }
       );
     }
@@ -3878,6 +3921,7 @@
           ? 'py-2 px-1 rounded-xl bg-sky-600 text-white'
           : 'py-2 px-1 rounded-xl text-slate-600 hover:bg-slate-100';
       });
+      updateAdminButtonsVisibility();
 
       if (sub === 'approve') renderAdminApprovals();
       else if (sub === 'receive') renderAdminReceive();
