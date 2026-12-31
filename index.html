@@ -233,7 +233,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.21 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.22 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-900 text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -879,7 +879,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.21';
+    const APP_VERSION = 'v2.22';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
@@ -899,7 +899,7 @@
       [8.1735, 100.0265], [8.1960, 100.0245]
     ];
     const CACHE_KEY = 'pvc_dontro_cache_v2';
-    const BOOT_ACTION_KEY = 'pvc_dontro_boot_action_v3';
+    const BOOT_ACTION_KEY = 'pvc_dontro_boot_action_v4';
     const ACTION_CACHE_KEY = 'pvc_dontro_action_map_v2';
     const LOGIN_LOOP_KEY = 'pvc_dontro_liff_login_ts';
     const DRIVE_PHOTOS_CACHE_KEY = 'pvc_dontro_drive_photos_v2';
@@ -2280,59 +2280,55 @@
       }
     }
 
+    // เซิร์ฟเวอร์อาจตอบ GET เป็นแค่สถานะ {status, service, time} ซึ่งไม่ใช่ข้อมูลระบบ
+    // ห้ามนำไปใช้ ไม่เช่นนั้นผู้ที่ลงทะเบียนแล้วจะถูกพาไปหน้าลงทะเบียนใหม่
+    function isBootstrapResponse(res) {
+      const known = ['user', 'currentUser', 'account', 'inventory', 'requisitions', 'users'];
+      return [res, unwrapApiData(res)].some(d => d && typeof d === 'object' &&
+        (known.some(k => k in d) || Object.keys(d).some(k => /regist/i.test(k)) || /regist/i.test(String(d.status || ''))));
+    }
+
+    async function callBootstrap(act, method) {
+      const res = await apiCall(act, {}, method);
+      if (!isBootstrapResponse(res)) {
+        throw makeError(`คำสั่ง ${act} (${method}) ไม่ได้ส่งข้อมูลระบบกลับมา [${Object.keys(res || {}).join(', ')}]`, 'NOT_BOOTSTRAP');
+      }
+      return { res, act, method };
+    }
+
     async function fetchBootstrapData() {
       const saved = loadSavedBootEndpoint();
       if (saved) {
         try {
-          const res = await apiCall(saved.act, {}, saved.method);
-          return { res, act: saved.act, method: saved.method };
+          return await callBootstrap(saved.act, saved.method);
         } catch (err) {
           // ยังเข้าระบบไม่ได้: ลองช่องทางอื่นต่อ ไม่หยุดที่ช่องทางที่จำไว้
-          if (err.code === 'AUTH' || (state.booted && !isUnknownActionError(err))) throw err;
+          const wrongEndpoint = isUnknownActionError(err) || err.code === 'NOT_BOOTSTRAP';
+          if (err.code === 'AUTH' || (state.booted && !wrongEndpoint)) throw err;
           storageRemove(localStorage, BOOT_ACTION_KEY);
         }
       }
 
-      // ลอง POST ก่อนเสมอ เพราะ GET จะแนบ token ของ LINE ไปใน URL
-      let postErr = null;
-      try {
-        const res = await apiCall('getBootstrap', {}, 'POST');
-        saveBootEndpoint('getBootstrap', 'POST');
-        return { res, act: 'getBootstrap', method: 'POST' };
-      } catch (err) {
-        // เป็นการอ่านข้อมูลอย่างเดียว จึงลองช่องทางอื่นต่อได้เสมอไม่ว่า POST ล้มเหลวด้วยเหตุใด
-        if (err.code === 'AUTH') throw err;
-        postErr = err;
-      }
-
-      const primaryPairs = [
-        { act: 'getBootstrap', method: 'GET' },
-        { act: 'bootstrap', method: 'GET' },
-        { act: 'bootstrap', method: 'POST' }
+      // ลอง POST ให้ครบก่อน เพราะ GET แนบ token ไปใน URL และมักเป็นแค่หน้าตรวจสถานะ
+      const groups = [
+        [['getBootstrap', 'POST'], ['bootstrap', 'POST']],
+        [['init', 'POST'], ['getInitData', 'POST'], ['getAllData', 'POST'], ['getData', 'POST']],
+        [['getBootstrap', 'GET'], ['bootstrap', 'GET'], ['init', 'GET'], ['getInitData', 'GET'], ['getAllData', 'GET'], ['getData', 'GET']]
       ];
-      try {
-        const hit = await raceFirstSuccess(
-          primaryPairs.map(p => apiCall(p.act, {}, p.method).then(res => ({ res, act: p.act, method: p.method })))
-        );
-        saveBootEndpoint(hit.act, hit.method);
-        return hit;
-      } catch (err) {
-        if (!isUnknownActionError(err)) throw (isUnknownActionError(postErr) ? err : postErr);
+      let realErr = null;
+      let lastErr = null;
+      for (const group of groups) {
+        try {
+          const hit = await raceFirstSuccess(group.map(([act, method]) => callBootstrap(act, method)));
+          saveBootEndpoint(hit.act, hit.method);
+          return hit;
+        } catch (err) {
+          if (err.code === 'AUTH') throw err;
+          if (!realErr && !isUnknownActionError(err) && err.code !== 'NOT_BOOTSTRAP') realErr = err;
+          lastErr = err;
+        }
       }
-
-      const fallbackPairs = [
-        { act: 'init', method: 'POST' },
-        { act: 'init', method: 'GET' },
-        { act: 'getInitData', method: 'POST' },
-        { act: 'getInitData', method: 'GET' },
-        { act: 'getAllData', method: 'GET' },
-        { act: 'getData', method: 'GET' }
-      ];
-      const hit = await raceFirstSuccess(
-        fallbackPairs.map(p => apiCall(p.act, {}, p.method).then(res => ({ res, act: p.act, method: p.method })))
-      );
-      saveBootEndpoint(hit.act, hit.method);
-      return hit;
+      throw realErr || lastErr;
     }
 
     // คืนค่า true เมื่อได้ข้อมูลล่าสุดจากเซิร์ฟเวอร์และแสดงผลแล้ว
