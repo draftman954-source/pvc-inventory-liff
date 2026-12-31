@@ -233,7 +233,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.20 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[11px] text-sky-200/90">เวอร์ชัน v2.21 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold shadow">🔄 โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-900 text-xs font-bold shadow">🔐 ล็อกอิน LINE ใหม่</button>
@@ -879,7 +879,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.20';
+    const APP_VERSION = 'v2.21';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
@@ -1863,20 +1863,24 @@
       }
     }
 
-    function forceLiffRelogin() {
-      storageRemove(sessionStorage, LOGIN_LOOP_KEY);
+    async function forceLiffRelogin() {
       storageRemove(localStorage, CACHE_KEY);
+      storageRemove(localStorage, BOOT_ACTION_KEY);
+      const liffUrl = `https://liff.line.me/${APP_CONFIG.LIFF_ID}`;
+
+      // ในแอป LINE เรียก liff.login() ไม่ได้ ต้องเปิดลิงก์ LIFF ใหม่เพื่อรับสิทธิ์ใหม่
+      if (typeof liff === 'undefined' || isLineWebView()) {
+        window.location.href = liffUrl;
+        return;
+      }
       try {
-        if (typeof liff !== 'undefined' && typeof liff.logout === 'function' && liff.isLoggedIn && liff.isLoggedIn()) {
-          liff.logout();
-        }
-      } catch (_) {}
-      const redirectUri = cleanOAuthParamsFromUrl();
-      if (typeof liff !== 'undefined' && typeof liff.login === 'function') {
+        // liff.login() ใช้ได้หลัง liff.init() สำเร็จเท่านั้น
+        await withTimeout(liff.init({ liffId: APP_CONFIG.LIFF_ID }), 9000, 'การเชื่อมต่อ LINE LIFF');
+        if (liff.isLoggedIn()) liff.logout();
         storageSet(sessionStorage, LOGIN_LOOP_KEY, String(Date.now()));
-        liff.login({ redirectUri });
-      } else {
-        window.location.href = `https://liff.line.me/${APP_CONFIG.LIFF_ID}`;
+        liff.login({ redirectUri: cleanOAuthParamsFromUrl() });
+      } catch (_) {
+        window.location.href = liffUrl;
       }
     }
 
@@ -2161,6 +2165,9 @@
     }
 
     async function initLiffAuth() {
+      if (!/^https?:$/.test(window.location.protocol)) {
+        throw new Error('ไฟล์นี้ถูกเปิดจากในเครื่องหรือหน้าพรีวิว จึงล็อกอิน LINE ไม่ได้ กรุณาอัปโหลดขึ้นเว็บเดิมแล้วเปิดผ่านลิงก์ LIFF');
+      }
       if (typeof liff === 'undefined') {
         showLoginGate('ไม่พบไลบรารี LINE LIFF SDK กรุณาเปิดจากแอป LINE หรือตรวจสอบอินเทอร์เน็ต');
         return false;
@@ -2182,7 +2189,15 @@
         return false;
       }
 
-      storageRemove(sessionStorage, LOGIN_LOOP_KEY);
+      // token ของ LINE หมดอายุแล้ว: ล็อกอินใหม่ให้อัตโนมัติ แต่ไม่วนซ้ำถ้าเพิ่งทำไปใน 2 นาที
+      let tokenExp = 0;
+      try { tokenExp = Number(liff.getDecodedIDToken()?.exp || 0) * 1000; } catch (_) {}
+      const lastLogin = Number(storageGet(sessionStorage, LOGIN_LOOP_KEY) || 0);
+      if (tokenExp && tokenExp < Date.now() && !isLineWebView() && Date.now() - lastLogin > 120000) {
+        setLoading('สิทธิ์ LINE หมดอายุ กำลังล็อกอินใหม่...', '');
+        await forceLiffRelogin();
+        return false;
+      }
 
       try { state.idToken = liff.getIDToken() || ''; } catch (_) { state.idToken = ''; }
       try { state.accessToken = liff.getAccessToken() || ''; } catch (_) { state.accessToken = ''; }
@@ -2272,7 +2287,8 @@
           const res = await apiCall(saved.act, {}, saved.method);
           return { res, act: saved.act, method: saved.method };
         } catch (err) {
-          if (!isUnknownActionError(err)) throw err;
+          // ยังเข้าระบบไม่ได้: ลองช่องทางอื่นต่อ ไม่หยุดที่ช่องทางที่จำไว้
+          if (err.code === 'AUTH' || (state.booted && !isUnknownActionError(err))) throw err;
           storageRemove(localStorage, BOOT_ACTION_KEY);
         }
       }
@@ -2284,8 +2300,8 @@
         saveBootEndpoint('getBootstrap', 'POST');
         return { res, act: 'getBootstrap', method: 'POST' };
       } catch (err) {
-        const badFormat = err.code === 'UNCERTAIN' && err.message.startsWith('เซิร์ฟเวอร์ส่งรูปแบบ');
-        if (!isUnknownActionError(err) && !badFormat) throw err;
+        // เป็นการอ่านข้อมูลอย่างเดียว จึงลองช่องทางอื่นต่อได้เสมอไม่ว่า POST ล้มเหลวด้วยเหตุใด
+        if (err.code === 'AUTH') throw err;
         postErr = err;
       }
 
