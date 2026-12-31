@@ -279,7 +279,7 @@
   <div id="loading" class="fixed inset-0 z-[95] bg-slate-900/60 backdrop-blur-[2px] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="w-11 h-11 border-4 border-white/30 border-t-cyan-300 rounded-full animate-spin"></div>
     <p id="loading-text" class="mt-3 text-sm font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[14px] text-sky-200/90">เวอร์ชัน v2.30 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[14px] text-sky-200/90">เวอร์ชัน v2.31 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="px-3.5 py-2 rounded-xl bg-white text-slate-900 text-[14px] font-bold shadow">โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-900 text-[14px] font-bold shadow">ล็อกอิน LINE ใหม่</button>
@@ -741,7 +741,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.30';
+    const APP_VERSION = 'v2.31';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
@@ -3605,10 +3605,15 @@
         } catch (err) {
           console.warn('sendPdfToLine', err); // เซิร์ฟเวอร์จะใช้ไฟล์เดิมใน Drive แทน
         }
-        if (!notify && !pdfBase64) return;
+        if (!notify && !pdfBase64) {
+          return toast('แนบรูปแล้ว แต่ไฟล์ PDF ยังไม่มีรูปใหม่ ให้เปิดใบเบิกแล้วกด "ส่งเข้า LINE" อีกครั้ง', true);
+        }
         const res = await apiCall('sendPdf', { docNo, pdfBase64, notify });
         r.PDF_Url = res.pdfUrl || r.PDF_Url;
-        if (!notify) return;
+        if (!notify) {
+          if (!res.linkChanged) return toast('อัปเดตรูปในไฟล์ PDF แล้ว ลิงก์เดิมใน LINE ใช้ได้');
+          return toast(res.sent ? 'อัปเดต PDF แล้ว และส่งลิงก์ใหม่เข้า LINE ให้ผู้เบิก' : `อัปเดต PDF แล้ว แต่ส่งลิงก์ใหม่เข้า LINE ไม่ได้: ${res.reason || ''}`, !res.sent);
+        }
         if (res.sent && res.shared) toast('ส่งใบเบิกเข้า LINE แล้ว');
         else if (res.sent) toast('ส่งเข้า LINE แล้ว แต่ไฟล์ยังเป็นส่วนตัว แอดมินต้องเปลี่ยนสิทธิ์เปิดไฟล์ในหน้าตั้งค่าก่อนจึงจะเปิดได้', true);
         else toast(`บันทึกใบเบิกแล้ว แต่ส่งเข้า LINE ไม่ได้: ${res.reason || 'ไม่ทราบสาเหตุ'}`, true);
