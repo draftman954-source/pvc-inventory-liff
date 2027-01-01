@@ -239,6 +239,17 @@
     .map-key i { display: inline-block; width: 12px; height: 12px; margin-right: 5px; border-radius: 50%; vertical-align: -1px; }
     .need { display: flex; align-items: center; gap: 6px; font-size: 15px; }
 
+    /* แจ้งซ่อม */
+    #report-page { background: #f8f9fd; }
+    .report-bar { position: sticky; bottom: 0; margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: rgba(255, 255, 255, 0.96); border-top: 1px solid var(--line); }
+    .job-card { padding: 14px; border: 1px solid var(--line); border-left: 5px solid #f0913c; border-radius: 12px; background: #fff; box-shadow: var(--shadow); }
+    .job-card.s-IN_PROGRESS { border-left-color: #1e5fa8; }
+    .job-card.s-DONE { border-left-color: #1a9c86; }
+    .job-card.s-CANCELLED { border-left-color: #c9d1de; }
+    .tag.go { background: #e4eefb; color: #1b4f93; }
+    .call-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .photo-slot.wide { grid-template-columns: 1fr 1fr; }
+    .photo-slot.wide figure { grid-column: 1 / -1; height: 200px; }
     /* หน้ารอ */
     #loading { background: linear-gradient(140deg, rgba(31, 68, 139, 0.96), rgba(16, 128, 112, 0.96)); }
     .load-pipe { position: relative; width: 190px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.28); overflow: hidden; }
@@ -420,7 +431,7 @@
   <div id="loading" class="fixed inset-0 z-[95] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="load-pipe" aria-hidden="true"></div>
     <p id="loading-text" class="mt-4 text-[17px] font-semibold">กำลังเชื่อมต่อ LINE LIFF...</p>
-    <p id="loading-sub" class="mt-1 text-[14px] text-sky-100">เวอร์ชัน v2.41 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[14px] text-sky-100">เวอร์ชัน v2.42 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="btn btn-sm bg-white" style="color:var(--navy)">โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="btn btn-sm border border-white/70 text-white">ล็อกอิน LINE ใหม่</button>
@@ -493,6 +504,7 @@
         <button type="button" onclick="discardDraft()" class="link-btn shrink-0">เริ่มใหม่</button>
       </div>
       <div id="w-step-1" class="space-y-5">
+        <div id="w-report"></div>
         <div>
           <h2 class="page-title mb-2.5">ไปซ่อมที่ไหน</h2>
           <select id="w-village" class="hidden">
@@ -810,6 +822,72 @@
     </div>
   </div>
 
+  <!-- ==================== หน้าแจ้งซ่อม (ชาวบ้านหรือเจ้าหน้าที่) ==================== -->
+  <div id="report-page" class="fixed inset-0 z-[60] hidden overflow-y-auto">
+    <header class="sw-header text-white">
+      <div class="max-w-[640px] mx-auto px-4 py-3.5 flex items-center gap-3">
+        <div class="flex-1 min-w-0"><h1 class="font-bold text-[20px] leading-snug">แจ้งซ่อมประปา</h1><p class="text-[14px] text-white/90">กองช่าง เทศบาลตำบลดอนตรอ</p></div>
+        <button type="button" id="n-close" onclick="closeReportPage()" aria-label="ปิด" class="hdr-btn"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+    </header>
+    <div class="max-w-[640px] mx-auto px-4 pt-4">
+      <div class="seg mb-5">
+        <button id="n-seg-form" type="button" aria-pressed="true" onclick="showReportView('form')">แจ้งเรื่องใหม่</button>
+        <button id="n-seg-mine" type="button" aria-pressed="false" onclick="showReportView('mine')">เรื่องที่แจ้งไว้</button>
+      </div>
+      <div id="n-view-form">
+        <div class="space-y-5 pb-6">
+          <div>
+            <h2 class="page-title mb-2.5">พบปัญหาอะไร</h2>
+            <select id="n-symptom" class="hidden"><option>ท่อแตก</option><option>ท่อรั่วซึม</option><option>น้ำไม่ไหล</option><option>น้ำไหลอ่อน</option><option>มิเตอร์เสีย</option><option>อื่น ๆ</option></select>
+            <div class="chips three" data-chips="n-symptom"></div>
+          </div>
+          <div>
+            <h2 class="page-title mb-2.5">อยู่ที่ไหน</h2>
+            <select id="n-village" class="hidden">
+            <option value="หมู่ที่ 1 ตำบลดอนตรอ" data-short="หมู่ 1">หมู่ที่ 1</option>
+            <option value="หมู่ที่ 2 ตำบลดอนตรอ" data-short="หมู่ 2">หมู่ที่ 2</option>
+            <option value="หมู่ที่ 3 ตำบลดอนตรอ" data-short="หมู่ 3">หมู่ที่ 3</option>
+            <option value="หมู่ที่ 4 ตำบลดอนตรอ" data-short="หมู่ 4">หมู่ที่ 4</option>
+            <option value="หมู่ที่ 5 ตำบลดอนตรอ" data-short="หมู่ 5">หมู่ที่ 5</option>
+            <option value="พื้นที่อื่น ตำบลดอนตรอ" data-short="พื้นที่อื่น">พื้นที่อื่น</option>
+          </select>
+            <div class="chips three" data-chips="n-village"></div>
+          </div>
+          <div>
+            <label class="field-label" for="n-location">จุดที่เสีย</label>
+            <input id="n-location" type="text" maxlength="200" placeholder="เช่น หน้าบ้านเลขที่ 12 ซอยวัด" class="sw-input sw-pin w-full pr-3" />
+          </div>
+          <div><span class="field-label">ตำแหน่งบนแผนที่ <small>ช่วยให้ช่างหาเจอเร็ว</small></span><div id="n-pin"></div></div>
+          <div><span class="field-label">รูปจุดที่เสีย <small>ถ้ามี</small></span><div id="n-photos"></div></div>
+          <div><label class="field-label" for="n-detail">รายละเอียดเพิ่มเติม <small>ถ้ามี</small></label><textarea id="n-detail" rows="2" maxlength="300" placeholder="เช่น น้ำพุ่งแรง ถนนเริ่มทรุด" class="sw-input w-full px-3.5 py-2.5"></textarea></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="field-label" for="n-name">ชื่อผู้แจ้ง</label><input id="n-name" type="text" maxlength="80" autocomplete="name" placeholder="ชื่อ" class="sw-input w-full px-3.5" /></div>
+            <div><label class="field-label" for="n-phone">เบอร์โทร</label><input id="n-phone" type="tel" maxlength="14" autocomplete="tel" placeholder="08x-xxx-xxxx" class="sw-input w-full px-3.5" /></div>
+          </div>
+          <p class="row-sub">เทศบาลใช้ชื่อ เบอร์โทร และตำแหน่งนี้เพื่อติดต่อและไปซ่อมเท่านั้น</p>
+          <div id="n-error" class="hidden p-3 rounded-[10px] bg-rose-50 border border-rose-200 text-rose-700 font-semibold break-words"></div>
+        </div>
+        <div class="report-bar"><button id="n-submit" type="button" onclick="submitReport()" class="btn btn-main w-full">ส่งเรื่องแจ้งซ่อม</button></div>
+      </div>
+      <div id="n-view-sent" class="hidden sw-card p-5 text-center space-y-4">
+        <svg class="ic mx-auto" style="width:56px;height:56px;color:var(--ok)"><use href="#i-check"/></svg>
+        <div><h2 class="text-[22px] font-bold">รับเรื่องแล้ว</h2><p class="mt-1">เลขรับเรื่อง <b id="n-sent-no" class="text-[20px]"></b></p></div>
+        <p class="row-sub">ช่างจะโทรกลับถ้าต้องถามทาง กลับมาดูสถานะได้จากปุ่มแจ้งซ่อมในเมนูไลน์</p>
+        <div class="grid grid-cols-2 gap-2"><button type="button" onclick="showReportView('mine')" class="btn btn-main">ดูสถานะ</button><button type="button" onclick="showReportView('form')" class="btn btn-line">แจ้งอีกเรื่อง</button></div>
+      </div>
+      <div id="n-view-mine" class="hidden space-y-3 pb-10"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: เรื่องแจ้งซ่อม (เจ้าหน้าที่) ==================== -->
+  <div id="jobs-modal" class="fixed inset-0 z-[70] hidden overflow-y-auto" style="background:#f8f9fd">
+    <header class="sw-header text-white" style="position:sticky;top:0;z-index:2">
+      <div class="max-w-[640px] mx-auto px-4 py-3 flex items-center gap-3"><h3 class="flex-1 font-bold text-[19px]">เรื่องแจ้งซ่อม</h3><button type="button" onclick="closeModal('jobs-modal')" aria-label="ปิด" class="hdr-btn"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    </header>
+    <div id="jobs-list" class="max-w-[640px] mx-auto px-4 py-4 space-y-3"></div>
+  </div>
+
   <!-- ==================== MODAL: ปักหมุดบนแผนที่ ==================== -->
   <div id="pin-modal" class="fixed inset-0 z-[80] hidden bg-white">
     <div class="h-full flex flex-col">
@@ -950,7 +1028,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.41';
+    const APP_VERSION = 'v2.42';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
@@ -977,7 +1055,10 @@
       booted: false,
       authReady: false,
       liffReadyPromise: null,
-      initialRoute: { rawTab: '', docNo: '' },
+      initialRoute: { rawTab: '', docNo: '', items: '', cid: '' },
+      reports: [], // เรื่องแจ้งซ่อมสำหรับเจ้าหน้าที่
+      reportNo: '', // ใบเบิกนี้ไปซ่อมตามเรื่องไหน
+      repPin: null,
       userSwitchedTab: false,
       initialDocOpened: false,
       profile: null,
@@ -1011,7 +1092,7 @@
       ledger: [],
       users: [],
       cart: {},
-      evi: { w: {}, m: {} }, // รูปที่ยังไม่ส่ง: { before: {data, at}, after: {data, at} } (w = ใบเบิกใหม่, m = บันทึกงานซ่อม)
+      evi: { w: {}, m: {}, n: {} }, // รูปที่ยังไม่ส่ง: { before: {data, at}, after: {data, at} } (w = ใบเบิกใหม่, m = บันทึกงานซ่อม)
       gps: null,
       repair: null,
       currentPdfDocNo: '',
@@ -1687,7 +1768,7 @@
       }
       const draft = {
         userId: state.user.Line_User_ID, savedAt: Date.now(), step: state.step, cart: state.cart, fields,
-        gps: state.gps, evi: state.evi.w, pending: state.pendingIds.withdraw || null
+        gps: state.gps, evi: state.evi.w, reportNo: state.reportNo, pending: state.pendingIds.withdraw || null
       };
       try {
         localStorage.setItem(draftKey(), JSON.stringify(draft));
@@ -1718,9 +1799,11 @@
       state.cart = d.cart && typeof d.cart === 'object' ? d.cart : {};
       state.evi.w = d.evi && typeof d.evi === 'object' ? d.evi : (d.photos && d.photos[0] ? { after: { data: d.photos[0], at: '' } } : {});
       state.gps = d.gps || null;
+      state.reportNo = d.reportNo || '';
       if (d.pending) state.pendingIds.withdraw = d.pending;
       DRAFT_FIELDS.forEach(id => {
         const el = document.getElementById(id);
+        if (id === 'w-symptom' && d.fields) ensureOption(el, d.fields[id]);
         if (el && d.fields && d.fields[id]) el.value = d.fields[id];
       });
       syncChips('w-village');
@@ -1740,6 +1823,8 @@
       state.cart = {};
       state.evi.w = {};
       state.gps = null;
+      state.reportNo = '';
+      renderReportRow();
       delete state.pendingIds.withdraw;
       ['w-location', 'w-reporter-name', 'w-reporter-phone', 'w-note'].forEach(id => { document.getElementById(id).value = ''; });
       document.getElementById('w-symptom').value = '';
@@ -2143,7 +2228,7 @@
           rawTab = h.toLowerCase();
         }
       }
-      return { rawTab, docNo };
+      return { rawTab, docNo, items: (params.get('items') || '').trim(), cid: (params.get('cid') || '').trim() };
     }
 
     function applyInitialRoute(route) {
@@ -2156,6 +2241,9 @@
       } else if (t === 'photo' || t === 'after_photo' || t === 'afterphoto' || t === 'close' || t === 'attach' || t === 'attach_photo') {
         switchTab('history', false);
         toast('เลือกใบเบิกด้านล่าง แล้วกด "บันทึกซ่อม"');
+      } else if (t === 'reports' || t === 'jobs') {
+        switchTab('withdraw', false);
+        openJobs();
       } else if (t === 'return' || t === 'ret' || t === 'return_items') {
         switchTab('return', false);
       } else if (t === 'stock' || t === 'inventory' || t === 'check' || t === 'checkstock') {
@@ -2249,6 +2337,9 @@
         (postRoute.docNo && postRoute.docNo !== state.initialRoute.docNo);
       if (postRoute.rawTab) state.initialRoute.rawTab = postRoute.rawTab;
       if (postRoute.docNo) state.initialRoute.docNo = postRoute.docNo;
+      if (postRoute.items) Object.assign(state.initialRoute, { items: postRoute.items, cid: postRoute.cid });
+      if (isReportRoute(postRoute.rawTab)) openReportPage();
+      if (state.booted) applyChatCart();
       if (state.booted && routeChanged && !state.userSwitchedTab) {
         applyInitialRoute(state.initialRoute);
       }
@@ -2303,6 +2394,7 @@
         }
 
         state.initialRoute = parseRouteFromUrl();
+        if (isReportRoute(state.initialRoute.rawTab)) openReportPage(); // ไม่ต้องรอข้อมูลคลัง
 
         // Optimistic instant boot from cache (<0.3s)
         let optimisticUserId = '';
@@ -2323,7 +2415,8 @@
         }
 
         const authOk = await ensureAuth();
-        if (!authOk) return;
+        if (!authOk) { closeModal('report-page'); return; } // ให้เห็นหน้าล็อกอิน
+        if (state.reportOpen) hideLoading();
 
         if (optimisticUserId && optimisticUserId !== state.profile.userId) {
           storageRemove(localStorage, CACHE_KEY);
@@ -2400,8 +2493,16 @@
             : state.reqItems,
           ledger: Array.isArray(data.ledger) ? data.ledger : state.ledger,
           users: Array.isArray(data.users) ? data.users.map(normalizeUserRow).filter(Boolean) : state.users,
-          mapPoints: Array.isArray(data.mapPoints) ? data.mapPoints : null
+          mapPoints: Array.isArray(data.mapPoints) ? data.mapPoints : null,
+          reports: Array.isArray(data.reports) ? data.reports : []
         };
+        // คนทั่วไปที่เข้ามาแจ้งซ่อม ไม่ต้องลงทะเบียน
+        if (state.reportOpen && (!user || user.Status !== 'ACTIVE')) {
+          storageRemove(localStorage, CACHE_KEY);
+          state.config = normalized.config;
+          state.gateAfterReport = true;
+          return false;
+        }
 
         if (!user || data.isRegistered === false || data.registered === false) {
           storageRemove(localStorage, CACHE_KEY);
@@ -2425,7 +2526,8 @@
       } catch (err) {
         if (seq !== state.reloadSeq || err.code === 'AUTH') return false;
         const msg = (err && err.message) || 'โหลดข้อมูลไม่สำเร็จ';
-        if (!state.booted) {
+        if (state.reportOpen) toast(msg, true);
+        else if (!state.booted) {
           showStatusGate('⚠️', 'ไม่สามารถโหลดข้อมูลระบบได้', msg, true);
         } else {
           toast(msg, true);
@@ -2451,6 +2553,7 @@
       state.ledger = Array.isArray(data.ledger) ? data.ledger : [];
       state.users = Array.isArray(data.users) ? data.users : [];
       state.mapPoints = Array.isArray(data.mapPoints) ? data.mapPoints : null;
+      if (refreshActiveView) { state.reports = Array.isArray(data.reports) ? data.reports : []; renderReportRow(); if (isOpen('jobs-modal')) renderJobs(); }
       state.isAdmin = String((state.user && state.user.Role) || '').toLowerCase() === 'admin';
 
       state.requisitions.forEach(r => {
@@ -2490,10 +2593,12 @@
         if (!sigPads.ret) sigPads.ret = new SignaturePadController('r-sig-canvas', 'r-sig-box', 'r-sig-badge');
         fillSymptoms();
         restoreDraft();
+        renderReportRow();
         renderPinRow('w');
         renderPhotoSlots('w');
         renderCart();
         applyInitialRoute(state.initialRoute);
+        applyChatCart();
       } else if (refreshActiveView) {
         renderPicker();
         renderCart();
@@ -3093,15 +3198,15 @@
         const shot = await readExifTime(file);
         const at = shot ? `ถ่าย ${thaiStamp(shot)}` : `${fromCamera ? 'ถ่าย' : 'แนบเมื่อ'} ${thaiStamp(new Date())}`;
         const pin = getPin(owner);
-        const place = owner === 'w'
-          ? `${document.getElementById('w-village').value} ${document.getElementById('w-location').value}`.trim()
-          : `${state.repair.docNo} ${state.repair.place}`;
-        const user = (state.user && (state.user.Full_Name || state.user.Display_Name)) || '';
-        const wm = [[PHOTO_KINDS[kind], at, pin ? `${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : ''], [place, user]].map(l => l.filter(Boolean).join(' | '));
+        const place = owner === 'm'
+          ? `${state.repair.docNo} ${state.repair.place}`
+          : `${document.getElementById(owner + '-village').value} ${document.getElementById(owner + '-location').value}`.trim();
+        const user = owner === 'n' ? '' : (state.user && (state.user.Full_Name || state.user.Display_Name)) || '';
+        const wm = [[owner === 'n' ? 'แจ้งซ่อม' : PHOTO_KINDS[kind], at, pin ? `${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}` : ''], [place, user]].map(l => l.filter(Boolean).join(' | '));
         state.evi[owner][kind] = { data: await compressAndWatermarkImage(file, wm), at };
         renderPhotoSlots(owner);
         if (owner === 'w') saveDraftNow();
-        else if (kind === 'after') showRepairTime(shot || (fromCamera ? new Date() : null));
+        else if (owner === 'm' && kind === 'after') showRepairTime(shot || (fromCamera ? new Date() : null));
       } catch (err) {
         toast(err.message, true);
       } finally {
@@ -3113,12 +3218,12 @@
       delete state.evi[owner][kind];
       renderPhotoSlots(owner);
       if (owner === 'w') saveDraftNow();
-      else showRepairTime(null);
+      else if (owner === 'm') showRepairTime(null);
     }
 
     function renderPhotoSlots(owner) {
       const saved = owner === 'm' && state.repair ? getEvidence(state.repair.r) : [];
-      document.getElementById(owner + '-photos').innerHTML = Object.keys(PHOTO_KINDS).map(kind => {
+      document.getElementById(owner + '-photos').innerHTML = (owner === 'n' ? ['before'] : Object.keys(PHOTO_KINDS)).map(kind => {
         const ph = state.evi[owner][kind];
         const old = saved.filter(x => x.kind === kind);
         const id = `${owner}-${kind}`;
@@ -3129,8 +3234,287 @@
             <label for="${id}-gal" class="btn btn-drop"><svg class="ic"><use href="#i-image"/></svg>เลือกรูป</label>
             <input id="${id}-cam" type="file" accept="image/*" capture="environment" class="sr-only" onchange="addPhoto(event, '${owner}', '${kind}', true)" />
             <input id="${id}-gal" type="file" accept="image/*" class="sr-only" onchange="addPhoto(event, '${owner}', '${kind}', false)" />`;
-        return `<div class="photo-slot"><p class="text-[15px] font-semibold">${PHOTO_KINDS[kind]}</p>${body}</div>`;
+        return owner === 'n' ? `<div class="photo-slot wide">${body}</div>` : `<div class="photo-slot"><p class="text-[15px] font-semibold">${PHOTO_KINDS[kind]}</p>${body}</div>`;
       }).join('');
+    }
+
+    function ensureOption(sel, value) {
+      if (!value || Array.from(sel.options).some(o => o.value === value)) return;
+      sel.add(new Option(value, value), 0);
+    }
+
+    const isOpen = id => !document.getElementById(id).classList.contains('hidden');
+    const isReportRoute = t => ['report', 'repair', 'แจ้งซ่อม'].includes(String(t || '').toLowerCase());
+
+    // ------- แจ้งซ่อม: หน้าของผู้แจ้ง -------
+    const REPORTER_KEY = 'pvc_dontro_reporter_v1'; // ชื่อกับเบอร์ครั้งก่อน เก็บในเครื่องผู้แจ้งเอง
+    const REPORT_STATUS = { NEW: ['warn', 'รับเรื่องแล้ว'], IN_PROGRESS: ['go', 'กำลังซ่อม'], DONE: ['ok', 'ซ่อมเสร็จ'], CANCELLED: ['', 'ปิดเรื่อง'] };
+    const reportTag = (st, staff) => { const [c, t] = REPORT_STATUS[st] || ['', st]; return `<span class="tag ${c}">${staff && st === 'NEW' ? 'รอไปซ่อม' : t}</span>`; };
+    const shortTime = v => { const t = parseThaiDateParts(v); return t.displayDate ? t.displayDate.slice(0, 10) + (t.timeStr ? ` ${String(t.timeStr).slice(0, 5)} น.` : '') : ''; };
+
+    function openReportPage() {
+      if (state.reportOpen) return;
+      state.reportOpen = true;
+      document.getElementById('report-page').classList.remove('hidden');
+      resetReportForm();
+      showReportView('form');
+      hideLoading();
+    }
+
+    function resetReportForm() {
+      state.evi.n = {};
+      state.repPin = null;
+      document.getElementById('n-symptom').selectedIndex = -1;
+      document.getElementById('n-village').selectedIndex = -1;
+      syncChips('n-symptom');
+      syncChips('n-village');
+      ['n-location', 'n-detail', 'n-name', 'n-phone'].forEach(id => { document.getElementById(id).value = ''; });
+      let last = {};
+      try { last = JSON.parse(storageGet(localStorage, REPORTER_KEY) || '{}') || {}; } catch (_) {}
+      if (!state.booted) { // เจ้าหน้าที่มักแจ้งแทนคนอื่น จึงไม่เติมให้
+        document.getElementById('n-name').value = last.name || '';
+        document.getElementById('n-phone').value = last.phone || '';
+      }
+      renderPinRow('n');
+      renderPhotoSlots('n');
+      showReportError('');
+    }
+
+    function showReportView(view) {
+      ['form', 'sent', 'mine'].forEach(v => document.getElementById('n-view-' + v).classList.toggle('hidden', v !== view));
+      document.getElementById('n-seg-form').setAttribute('aria-pressed', String(view !== 'mine'));
+      document.getElementById('n-seg-mine').setAttribute('aria-pressed', String(view === 'mine'));
+      document.getElementById('report-page').scrollTop = 0;
+      if (view === 'mine') loadMyReports();
+    }
+
+    // ปิดหน้าแจ้งซ่อม: เจ้าหน้าที่กลับเข้าแอป คนทั่วไปกลับไปที่แชต
+    function closeReportPage() {
+      if (!state.booted) {
+        try { if (isLineWebView() && typeof liff.closeWindow === 'function') return liff.closeWindow(); } catch (_) {}
+      }
+      state.reportOpen = false;
+      closeModal('report-page');
+      if (state.gateAfterReport) { state.gateAfterReport = false; reloadAll(true); }
+      else if (state.booted) reloadAll(false);
+    }
+
+    function showReportError(msg, focusId) {
+      const el = document.getElementById('n-error');
+      el.textContent = msg || '';
+      el.classList.toggle('hidden', !msg);
+      if (!msg) return;
+      const target = focusId ? document.getElementById(focusId) : null;
+      if (target && target.offsetParent) target.focus({ preventScroll: false });
+      else document.querySelector(`[data-chips="${focusId}"]`)?.scrollIntoView({ block: 'center' });
+      toast(msg, true);
+    }
+
+    async function submitReport() {
+      const val = id => (document.getElementById(id).value || '').trim();
+      if (!val('n-symptom')) return showReportError('เลือกว่าพบปัญหาอะไรก่อน', 'n-symptom');
+      if (!val('n-village')) return showReportError('เลือกหมู่ก่อน', 'n-village');
+      if (val('n-location').length < 3) return showReportError('กรอกจุดที่เสีย เช่น บ้านเลขที่หรือจุดสังเกต', 'n-location');
+      if (val('n-name').length < 2) return showReportError('กรอกชื่อผู้แจ้ง', 'n-name');
+      if (!/^0\d{8,9}$/.test(val('n-phone').replace(/\D/g, ''))) return showReportError('กรอกเบอร์โทร 9-10 หลัก', 'n-phone');
+      showReportError('');
+      const pin = state.repPin;
+      const ph = state.evi.n.before;
+      const body = { symptom: val('n-symptom'), village: val('n-village'), locationText: val('n-location'), detail: val('n-detail'), name: val('n-name'), phone: val('n-phone') };
+      const btn = document.getElementById('n-submit');
+      btn.disabled = true;
+      setLoading('กำลังส่งเรื่อง...', '', true);
+      try {
+        const res = await apiCall('reportRepair', {
+          ...body, requestId: getRequestId('report', { ...body, photo: ph ? ph.at : '' }),
+          lat: pin ? pin.lat : '', lng: pin ? pin.lng : '', accuracy: pin ? pin.acc : '', pinSource: pin ? pin.src : '',
+          photoBase64: ph ? ph.data : '', photoAt: ph ? ph.at : ''
+        });
+        delete state.pendingIds.report;
+        if (!state.booted) storageSet(localStorage, REPORTER_KEY, JSON.stringify({ name: body.name, phone: body.phone }));
+        document.getElementById('n-sent-no').textContent = res.reportNo;
+        resetReportForm();
+        showReportView('sent');
+      } catch (err) {
+        showReportError(/ไม่พบคำสั่ง|ยังไม่ได้รับอนุมัติ/.test(err.message) ? 'ระบบรับแจ้งซ่อมยังไม่เปิดใช้ กรุณาโทรหากองช่าง' : err.code === 'UNCERTAIN' ? 'สัญญาณขาดตอนส่ง กดส่งอีกครั้งได้ เรื่องจะไม่ซ้ำ' : err.message);
+      } finally {
+        btn.disabled = false;
+        hideLoading();
+      }
+    }
+
+    async function loadMyReports() {
+      const box = document.getElementById('n-view-mine');
+      box.innerHTML = '<p class="row-sub text-center py-8">กำลังโหลด...</p>';
+      try {
+        const list = (await apiCall('myReports')).reports || [];
+        box.innerHTML = list.length ? list.map(r => `
+          <div class="job-card s-${escapeHtml(r.status)}">
+            <div class="call-row"><p class="row-name">${escapeHtml(r.symptom)}</p>${reportTag(r.status)}</div>
+            <p class="mt-1">${escapeHtml(r.place)}</p>
+            <p class="row-sub mt-1">${escapeHtml(r.no)} แจ้งเมื่อ ${escapeHtml(shortTime(r.at))}</p>
+            ${r.closedAt ? `<p class="row-sub">${r.status === 'DONE' ? 'ซ่อมเสร็จ' : 'ปิดเรื่อง'} ${escapeHtml(shortTime(r.closedAt))}${r.note ? ' ' + escapeHtml(r.note) : ''}</p>` : ''}
+          </div>`).join('') : '<p class="row-sub text-center py-8">ยังไม่มีเรื่องที่แจ้งไว้</p>';
+      } catch (err) {
+        box.innerHTML = `<div class="text-center py-8 space-y-3"><p class="row-sub">${escapeHtml(err.message)}</p><button type="button" onclick="loadMyReports()" class="btn btn-line btn-sm">ลองใหม่</button></div>`;
+      }
+    }
+
+    // ------- แจ้งซ่อม: ฝั่งเจ้าหน้าที่ -------
+    function renderReportRow() {
+      const box = document.getElementById('w-report');
+      const cur = state.reportNo;
+      if (cur) {
+        box.innerHTML = `<div class="tile call-row px-3.5 py-2"><p class="font-semibold min-w-0">ซ่อมตามเรื่อง ${escapeHtml(cur)}</p><button type="button" onclick="unlinkReport()" class="link-btn shrink-0">ไม่ผูกเรื่องนี้</button></div>`;
+        return;
+      }
+      const fresh = state.reports.filter(r => r.status === 'NEW').length;
+      const doing = state.reports.filter(r => r.status === 'IN_PROGRESS').length;
+      box.innerHTML = fresh || doing ? `<button type="button" onclick="openJobs()" class="job-card ${fresh ? '' : 's-IN_PROGRESS '}w-full text-left call-row">
+        <span class="min-w-0"><b class="block text-[17px]">${fresh ? `มีเรื่องแจ้งซ่อมรอ ${fresh} เรื่อง` : `กำลังซ่อม ${doing} เรื่อง`}</b><span class="row-sub">กดดูแล้วเลือกเรื่องที่จะไปซ่อม</span></span>
+        <svg class="ic shrink-0"><use href="#i-next"/></svg></button>` : '';
+    }
+
+    function unlinkReport() {
+      state.reportNo = '';
+      renderReportRow();
+      saveDraftSoon();
+    }
+
+    function openJobs() {
+      document.getElementById('jobs-modal').classList.remove('hidden');
+      state.closingJob = '';
+      renderJobs();
+    }
+
+    function renderJobs() {
+      const list = state.reports;
+      document.getElementById('jobs-list').innerHTML = list.length ? list.map(r => {
+        const open = r.status === 'NEW' || r.status === 'IN_PROGRESS';
+        const no = escapeAttrJs(r.no);
+        const closing = open && state.closingJob === r.no;
+        return `<div class="job-card s-${escapeHtml(r.status)}">
+          <div class="call-row"><p class="row-name">${escapeHtml(r.symptom)}</p>${reportTag(r.status, true)}</div>
+          <p class="mt-1">${escapeHtml(r.village)} ${escapeHtml(r.place)}</p>
+          ${r.detail ? `<p class="row-sub mt-1">${escapeHtml(r.detail)}</p>` : ''}
+          <p class="row-sub mt-1">${escapeHtml(r.no)} แจ้งเมื่อ ${escapeHtml(shortTime(r.at))} โดย ${escapeHtml(r.name)}</p>
+          ${r.by ? `<p class="row-sub">${open ? 'ผู้รับงาน' : 'ปิดโดย'} ${escapeHtml(r.by)}${r.doc ? ` ใบเบิก ${escapeHtml(r.doc)}` : ''}${r.closedAt ? ` เมื่อ ${escapeHtml(shortTime(r.closedAt))}` : ''}</p>` : ''}
+          ${r.note ? `<p class="row-sub">${escapeHtml(r.note)}</p>` : ''}
+          ${open ? `<div class="grid grid-cols-3 gap-2 mt-3">
+            <a href="tel:${escapeHtml(r.phone.replace(/\D/g, ''))}" class="btn btn-line btn-sm">โทร</a>
+            <button type="button" onclick="navToReport('${no}')" class="btn btn-line btn-sm"${r.lat ? '' : ' disabled'}>นำทาง</button>
+            <button type="button" onclick="showReportPhoto('${no}')" class="btn btn-line btn-sm"${r.photo ? '' : ' disabled'}>ดูรูป</button>
+          </div>` : ''}
+          ${open && !closing ? `<div class="flex gap-2 mt-2">
+            <button type="button" onclick="startReportJob('${no}')" class="btn btn-main flex-1">เบิกของไปซ่อม</button>
+            <button type="button" onclick="state.closingJob='${no}';renderJobs()" class="btn btn-line">ปิดเรื่อง</button>
+          </div>` : ''}
+          ${closing ? `<div class="mt-3 space-y-2">
+            <input id="job-note" type="text" maxlength="200" aria-label="หมายเหตุหรือเหตุผล" placeholder="หมายเหตุ หรือเหตุผลที่ไม่ต้องซ่อม" class="sw-input w-full px-3.5" />
+            <div class="grid grid-cols-2 gap-2"><button type="button" onclick="closeJob('${no}', 'DONE')" class="btn btn-teal">ซ่อมเสร็จ ไม่ได้ใช้ของ</button><button type="button" onclick="closeJob('${no}', 'CANCELLED')" class="btn btn-stop">ไม่ต้องซ่อม</button></div>
+            <button type="button" onclick="state.closingJob='';renderJobs()" class="link-btn">กลับ</button>
+          </div>` : ''}
+        </div>`;
+      }).join('') : '<p class="row-sub text-center py-10">ยังไม่มีเรื่องแจ้งซ่อม</p>';
+    }
+
+    const findReport = no => state.reports.find(r => r.no === no);
+
+    function navToReport(no) {
+      const r = findReport(no);
+      if (r && r.lat) openExternalUrl(`https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}`);
+    }
+
+    async function getReportPhoto(r) {
+      if (!r.photoData) r.photoData = (await apiCall('reportPhoto', { reportNo: r.no })).photo || '';
+      return r.photoData;
+    }
+
+    async function showReportPhoto(no) {
+      setLoading('กำลังเปิดรูป...', '');
+      try { openPhotoZoom('จุดที่แจ้งซ่อม', await getReportPhoto(findReport(no))); } catch (err) { toast(err.message, true); } finally { hideLoading(); }
+    }
+
+    function startReportJob(no) {
+      const r = findReport(no);
+      if (!r) return;
+      const busy = (document.getElementById('w-location').value || '').trim() && state.reportNo !== no;
+      if (busy) return openConfirmDialog('ใช้ข้อมูลจากเรื่องนี้', 'จุดซ่อม ผู้แจ้ง หมุด และรูปที่กรอกค้างไว้จะถูกแทนที่', () => fillFromReport(r));
+      fillFromReport(r);
+    }
+
+    async function fillFromReport(r) {
+      const set = (id, v) => { document.getElementById(id).value = v || ''; };
+      const vil = document.getElementById('w-village');
+      const known = Array.from(vil.options).some(o => o.value === r.village);
+      if (known) vil.value = r.village;
+      ensureOption(document.getElementById('w-symptom'), r.symptom === 'อื่น ๆ' ? '' : r.symptom);
+      set('w-symptom', r.symptom === 'อื่น ๆ' ? '' : r.symptom);
+      set('w-location', known ? r.place : `${r.village} ${r.place}`);
+      set('w-reporter-name', r.name);
+      set('w-reporter-phone', r.phone);
+      syncChips('w-village');
+      syncChips('w-symptom');
+      state.gps = r.lat ? { lat: r.lat, lng: r.lng, acc: r.acc || '', src: r.src === 'PIN' ? 'PIN' : 'GPS' } : null;
+      state.reportNo = r.no;
+      state.evi.w = {};
+      renderPinRow('w');
+      renderPhotoSlots('w');
+      renderReportRow();
+      closeModal('jobs-modal');
+      switchTab('withdraw');
+      showStep(1);
+      saveDraftNow();
+      if (!r.photo) return toast(`เติมข้อมูลจากเรื่อง ${r.no} แล้ว`);
+      try { // รูปที่ผู้แจ้งส่งมา ใช้เป็นรูปก่อนซ่อม
+        const data = await getReportPhoto(r);
+        if (state.reportNo !== r.no || state.evi.w.before) return;
+        state.evi.w.before = { data, at: r.photoAt || `แจ้งเมื่อ ${shortTime(r.at)}` };
+        renderPhotoSlots('w');
+        saveDraftNow();
+        toast(`เติมข้อมูลและรูปจากเรื่อง ${r.no} แล้ว`);
+      } catch (_) { toast('ดึงรูปของผู้แจ้งไม่ได้ ถ่ายใหม่ที่หน้างานแทนได้', true); }
+    }
+
+    async function closeJob(no, result) {
+      const note = (document.getElementById('job-note').value || '').trim();
+      if (result !== 'DONE' && !note) { document.getElementById('job-note').focus(); return toast('บอกเหตุผลที่ไม่ต้องซ่อมก่อน', true); }
+      setLoading('กำลังปิดเรื่อง...', no);
+      try {
+        await apiCall('closeReport', { reportNo: no, result, note });
+        state.closingJob = '';
+        await reloadAll(false);
+        toast(`ปิดเรื่อง ${no} แล้ว`);
+      } catch (err) { toast(err.message, true); } finally { hideLoading(); }
+    }
+
+    // ------- รายการที่สั่งจากแชต LINE: ?items=รหัส~จำนวน,...&cid=เลขครั้งเดียว -------
+    const CHAT_CART_KEY = 'pvc_dontro_chat_cart_v1';
+    function applyChatCart() {
+      const { items, cid } = state.initialRoute;
+      if (!items) return;
+      state.initialRoute.items = '';
+      let used = [];
+      try { used = JSON.parse(storageGet(localStorage, CHAT_CART_KEY) || '[]'); } catch (_) {}
+      if (cid && used.includes(cid)) return toast('รายการจากแชตนี้เปิดไปแล้ว ถ้าจะเบิกอีก สั่งในแชตใหม่', true); // กันเบิกซ้ำจากข้อความเก่า
+      const cart = {};
+      let missed = 0;
+      items.split(',').forEach(x => {
+        const k = x.lastIndexOf('~');
+        const it = k > 0 && state.inventory.find(i => String(i.SKU).toLowerCase() === x.slice(0, k).toLowerCase());
+        const qty = it ? Math.min(Math.floor(Number(x.slice(k + 1)) || 0), Math.max(0, it.Current_Stock)) : 0;
+        if (qty > 0) cart[it.SKU] = qty; else missed++;
+      });
+      const n = Object.keys(cart).length;
+      if (!n) return toast('รายการจากแชตไม่มีของพอให้เบิก', true);
+      if (cid) storageSet(localStorage, CHAT_CART_KEY, JSON.stringify(used.concat(cid).slice(-30)));
+      const replaced = Object.keys(state.cart).length;
+      state.cart = cart;
+      switchTab('withdraw', false);
+      showStep((document.getElementById('w-location').value || '').trim() ? 2 : 1);
+      renderCart();
+      saveDraftNow();
+      toast(`ใส่ของจากแชตให้แล้ว ${n} รายการ${replaced ? ' แทนของที่เลือกค้างไว้' : ''}${missed ? ` (ไม่มีของ ${missed} รายการ)` : ''}`);
     }
 
     // ------- หมุดบนแผนที่ -------
@@ -3142,7 +3526,7 @@
       return Math.sqrt(x * x + y * y) * 6371000;
     }
 
-    const getPin = owner => (owner === 'w' ? state.gps : state.repair && state.repair.pin);
+    const getPin = owner => (owner === 'w' ? state.gps : owner === 'n' ? state.repPin : state.repair && state.repair.pin);
 
     // ทุกจุดซ่อมที่มีพิกัด (เซิร์ฟเวอร์รุ่นเก่าไม่ส่งมา ใช้เฉพาะใบที่เห็นอยู่)
     function getMapPoints() {
@@ -3177,7 +3561,7 @@
           <svg class="ic" style="color:${pin ? 'var(--teal)' : 'var(--ink-soft)'}"><use href="#i-pin"/></svg>
           <div class="flex-1 min-w-0">${pin
             ? `<p class="font-semibold">${pin.lat.toFixed(6)}, ${pin.lng.toFixed(6)}</p><p class="row-sub">${pinHow(pin)}</p>`
-            : '<p class="font-semibold">ยังไม่ได้ปักหมุด</p><p class="row-sub">ปักตอนอยู่ที่หน้างาน</p>'}</div>
+            : `<p class="font-semibold">ยังไม่ได้ปักหมุด</p><p class="row-sub">${owner === 'n' ? 'ปักถ้าอยู่ตรงนั้น หรือเลื่อนแผนที่หา' : 'ปักตอนอยู่ที่หน้างาน'}</p>`}</div>
           <button type="button" onclick="openPinPicker('${owner}')" class="btn btn-sm ${pin ? 'btn-line' : 'btn-teal'} shrink-0">${pin ? 'แก้หมุด' : 'ปักหมุด'}</button>
         </div>
         ${near ? `<p class="need t-low mt-1.5">${WARN_ICON}${escapeHtml(near)}</p>` : ''}`;
@@ -3293,7 +3677,7 @@
       if (!p) return toast('กด "ตำแหน่งฉัน" ก่อน', true);
       const owner = state.pin.owner;
       closePinPicker();
-      if (owner === 'w') { state.gps = p; saveDraftSoon(); } else { state.repair.pin = p; state.repair.moved = true; }
+      if (owner === 'w') { state.gps = p; saveDraftSoon(); } else if (owner === 'n') state.repPin = p; else { state.repair.pin = p; state.repair.moved = true; }
       renderPinRow(owner);
     }
 
@@ -3353,6 +3737,7 @@
             accuracy: state.gps ? state.gps.acc : '',
             pinSource: state.gps ? state.gps.src : '',
             symptom,
+            reportNo: state.reportNo,
             photoBeforeBase64: evi.before ? evi.before.data : '',
             photoBeforeAt: evi.before ? evi.before.at : '',
             photosAfterBase64: evi.after ? [evi.after.data] : [],
