@@ -433,7 +433,7 @@
   <div id="loading" class="boot fixed inset-0 z-[95] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="load-pipe" aria-hidden="true"></div>
     <p id="loading-text" class="mt-4 text-[17px] font-semibold">กำลังเปิดระบบ...</p>
-    <p id="loading-sub" class="mt-1 text-[14px] text-sky-100">เวอร์ชัน v2.43 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[14px] text-sky-100">เวอร์ชัน v2.44 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="btn btn-sm bg-white" style="color:var(--navy)">โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="btn btn-sm border border-white/70 text-white">ล็อกอิน LINE ใหม่</button>
@@ -1032,7 +1032,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.43';
+    const APP_VERSION = 'v2.44';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
@@ -1046,11 +1046,10 @@
       approverTitle2: 'ผู้อำนวยการกองคลัง'
     };
     const DONTRO_VILLAGES = ['หมู่ที่ 1', 'หมู่ที่ 2', 'หมู่ที่ 3', 'หมู่ที่ 4', 'หมู่ที่ 5'];
-    const DONTRO_POLYGON = [
-      [8.2115, 100.0320], [8.2140, 100.0560], [8.2045, 100.0755],
-      [8.1830, 100.0785], [8.1620, 100.0680], [8.1585, 100.0410],
-      [8.1735, 100.0265], [8.1960, 100.0245]
-    ];
+    // กรอบที่ครอบเขตเทศบาลตำบลดอนตรอทั้งตำบล เผื่อขอบราว 700 เมตร [ใต้, ตะวันตก], [เหนือ, ตะวันออก]
+    const AREA = { s: 8.175, w: 100.003, n: 8.257, e: 100.076 };
+    const AREA_HOME = [8.2001, 100.0395]; // กลางชุมชน ใช้เมื่อไม่มีตำแหน่งคลัง
+    const inArea = p => !!p && p.lat >= AREA.s && p.lat <= AREA.n && p.lng >= AREA.w && p.lng <= AREA.e;
     const CACHE_KEY = 'pvc_dontro_cache_v2';
     const LOGIN_LOOP_KEY = 'pvc_dontro_liff_login_ts';
     const DRIVE_PHOTOS_CACHE_KEY = 'pvc_dontro_drive_photos_v2';
@@ -2756,9 +2755,11 @@
     async function renderHistoryMap() {
       const panel = document.getElementById('his-map-panel');
       const year = getSelectedHistoryYear();
-      const points = getMapPoints().filter(p => year === 'ALL' || parseThaiDateParts(p.at).yearBE === Number(year));
+      const all = getMapPoints().filter(p => year === 'ALL' || parseThaiDateParts(p.at).yearBE === Number(year));
+      const points = all.filter(inArea);
+      state.spotsOut = all.length - points.length; // หมุดเก่าที่ปักผิดไว้นอกเขต
       const spots = state.spots = groupSpots(points);
-      if (!spots.length) panel.innerHTML = '<p class="row-sub text-center py-4">ปีนี้ยังไม่มีงานที่ปักหมุดไว้ กด "บันทึกซ่อม" ในใบเบิกเพื่อปักหมุด</p>';
+      if (!spots.length) panel.innerHTML = `<p class="row-sub text-center py-4">${state.spotsOut ? `มีหมุด ${state.spotsOut} จุด แต่อยู่นอกเขตดอนตรอ กด "บันทึกซ่อม" ที่ใบเบิกเพื่อปักใหม่` : 'ปีนี้ยังไม่มีงานที่ปักหมุดไว้ กด "บันทึกซ่อม" ในใบเบิกเพื่อปักหมุด'}</p>`;
       try {
         await ensureLeafletLoaded();
       } catch (_) {
@@ -2767,8 +2768,9 @@
       }
       if (state.hisView !== 'map' || state.activeTab !== 'history') return;
       if (!state.hisMap) {
-        state.hisMap = makeMap('his-map', [8.1885, 100.0512], 14);
-        L.polygon(DONTRO_POLYGON, { color: '#1e3c85', weight: 2, dashArray: '6 5', fill: false, interactive: false }).addTo(state.hisMap);
+        state.hisMap = makeMap('his-map', AREA_HOME, 14);
+        state.hisMap.setMaxBounds([[AREA.s - 0.01, AREA.w - 0.01], [AREA.n + 0.01, AREA.e + 0.01]]);
+        state.hisMap.options.maxBoundsViscosity = 1;
         state.hisLayer = L.layerGroup().addTo(state.hisMap);
       }
       state.hisMap.invalidateSize();
@@ -2810,7 +2812,7 @@
         <div class="grid grid-cols-2 gap-2 mt-3">
           <button type="button" onclick="openExternalUrl('https://www.google.com/maps/dir/?api=1&destination=${sp.lat.toFixed(6)},${sp.lng.toFixed(6)}')" class="btn btn-teal">นำทาง</button>
           <button type="button" onclick="withdrawToSpot(${idx})" class="btn btn-main">เบิกของไปจุดนี้</button>
-        </div>`;
+        </div>${state.spotsOut ? `<p class="row-sub mt-3">มีหมุดอีก ${state.spotsOut} จุดอยู่นอกเขตดอนตรอ จึงไม่แสดงบนแผนที่</p>` : ''}`;
     }
 
     // เริ่มใบเบิกใหม่โดยใส่หมู่ จุดซ่อม และหมุดของจุดเดิมให้
@@ -3634,6 +3636,12 @@
       const map = L.map(id, { center, zoom, layers: [layers['แผนที่ถนน']], zoomControl: false });
       L.control.zoom({ position: 'topleft' }).addTo(map);
       L.control.layers(layers, null, { position: 'topright' }).addTo(map);
+      const box = [[AREA.s, AREA.w], [AREA.n, AREA.w], [AREA.n, AREA.e], [AREA.s, AREA.e]];
+      L.polygon([[[-85, -180], [85, -180], [85, 180], [-85, 180]], box], { stroke: false, fillColor: '#46536a', fillOpacity: 0.55, interactive: false }).addTo(map);
+      L.polygon(box, { color: '#1e3c85', weight: 2, fill: false, interactive: false }).addTo(map);
+      const fit = () => map.setMinZoom(Math.min(14, map.getBoundsZoom(box)));
+      map.on('resize', fit);
+      fit();
       return map;
     }
 
@@ -3646,7 +3654,8 @@
     }
 
     async function openPinPicker(owner) {
-      const cur = getPin(owner);
+      const old = getPin(owner);
+      const cur = inArea(old) ? old : null; // หมุดเก่าที่อยู่นอกเขต ให้ปักใหม่
       const r = owner === 'm' ? state.repair.r : null;
       // ใบเก่าเกิน 2 วันอาจไม่ได้อยู่ที่หน้างานแล้ว จึงไม่จับ GPS ให้เอง
       const auto = !cur && (!r || Date.now() - atTime(r.Created_At) < 2 * 86400000);
@@ -3662,11 +3671,18 @@
         return;
       }
       if (!state.pin) return;
-      const home = [Number(state.config.WAREHOUSE_LAT) || 8.1885, Number(state.config.WAREHOUSE_LNG) || 100.0512];
+      const store = { lat: Number(state.config.WAREHOUSE_LAT), lng: Number(state.config.WAREHOUSE_LNG) };
+      const home = inArea(store) ? [store.lat, store.lng] : AREA_HOME;
       const map = state.pin.map = makeMap('pin-map', cur ? [cur.lat, cur.lng] : home, cur ? 18 : 15);
       groupSpots(getMapPoints()).forEach(sp => L.marker([sp.lat, sp.lng], { icon: spotIcon(sp.jobs.length, false), opacity: 0.75, interactive: false }).addTo(map));
       if (cur && cur.src !== 'PIN') state.pin.fix = { lat: cur.lat, lng: cur.lng, acc: cur.acc || 0 };
       map.on('move', updatePinText);
+      map.on('moveend', () => { // เลื่อนเลยเขต ดึงกลับเข้ามา
+        const c = map.getCenter();
+        if (inArea(c)) return;
+        map.panTo([Math.min(AREA.n, Math.max(AREA.s, c.lat)), Math.min(AREA.e, Math.max(AREA.w, c.lng))]);
+        toast('ปักหมุดได้เฉพาะในเขตเทศบาลตำบลดอนตรอ', true);
+      });
       map.on('dragstart', () => { state.pin.chosen = true; }); // ยังไม่เลือกจุด ห้ามใช้จุดเริ่มต้นของแผนที่เป็นหมุด
       requestAnimationFrame(() => map.invalidateSize());
       updatePinText();
@@ -3691,7 +3707,8 @@
     function updatePinText() {
       const p = readCenterPin();
       if (!p) return;
-      document.getElementById('pin-ok').disabled = !state.pin.chosen;
+      document.getElementById('pin-ok').disabled = !state.pin.chosen || !inArea(p);
+      if (!inArea(p)) return setPinText('อยู่นอกเขตเทศบาลตำบลดอนตรอ', 'เลื่อนแผนที่กลับเข้ามาในกรอบ');
       if (!state.pin.chosen) return setPinText('เลื่อนแผนที่ให้ปลายหมุดตรงจุดซ่อม', 'หรือกด "ตำแหน่งฉัน" ถ้าอยู่ที่หน้างาน');
       const near = nearText(repairsNear(p, { exclude: state.pin.owner === 'm' ? state.repair.docNo : '' }));
       const weak = p.src === 'GPS' && p.acc > 30 ? ' ยังไม่แม่น ให้เลื่อนแผนที่จัดหมุดเอง' : '';
@@ -3705,6 +3722,10 @@
       document.getElementById('pin-sub').textContent = 'กำลังจับพิกัด GPS...';
       navigator.geolocation.getCurrentPosition(pos => {
         if (!state.pin) return;
+        if (!inArea({ lat: pos.coords.latitude, lng: pos.coords.longitude })) { // ไม่ได้อยู่ในพื้นที่ ไม่เอาพิกัดเครื่องมาใช้
+          if (state.pin.map) updatePinText(); else setPinText('เปิดแผนที่ไม่ได้', 'ลองใหม่เมื่อสัญญาณดีขึ้น');
+          return toast('ตอนนี้คุณอยู่นอกเขตดอนตรอ ให้เลื่อนแผนที่ไปที่จุดซ่อมเอง', true);
+        }
         state.pin.chosen = true;
         const fix = state.pin.fix = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
         const map = state.pin.map;
@@ -3730,6 +3751,7 @@
     function confirmPin() {
       const p = readCenterPin();
       if (!p) return toast('กด "ตำแหน่งฉัน" ก่อน', true);
+      if (!inArea(p)) return toast('ปักหมุดได้เฉพาะในเขตเทศบาลตำบลดอนตรอ', true);
       const owner = state.pin.owner;
       closePinPicker();
       if (owner === 'w') { state.gps = p; saveDraftSoon(); } else if (owner === 'n') state.repPin = p; else { state.repair.pin = p; state.repair.moved = true; }
