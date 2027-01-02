@@ -454,7 +454,7 @@
   <div id="loading" class="boot fixed inset-0 z-[95] flex flex-col items-center justify-center text-white px-6 text-center">
     <div class="load-pipe" aria-hidden="true"></div>
     <p id="loading-text" class="mt-4 text-[17px] font-semibold">กำลังเปิดระบบ...</p>
-    <p id="loading-sub" class="mt-1 text-[14px] text-sky-100">เวอร์ชัน v2.45 · กรุณารอสักครู่</p>
+    <p id="loading-sub" class="mt-1 text-[14px] text-sky-100">เวอร์ชัน v2.46 · กรุณารอสักครู่</p>
     <div id="loading-actions" class="hidden mt-4 flex flex-wrap items-center justify-center gap-2 max-w-xs">
       <button type="button" onclick="window.location.reload()" class="btn btn-sm bg-white" style="color:var(--navy)">โหลดหน้าใหม่</button>
       <button type="button" onclick="forceLiffRelogin()" class="btn btn-sm border border-white/70 text-white">ล็อกอิน LINE ใหม่</button>
@@ -1093,7 +1093,7 @@
       GAS_URL: 'https://script.google.com/macros/s/AKfycbwiJ0ngb25TQVJ-DchHj9ONu4lpmdDSdt09QF2XmzbuGjWx6jH1d1EVmD1oMnxMbkwn/exec'
     };
 
-    const APP_VERSION = 'v2.45';
+    const APP_VERSION = 'v2.46';
     const HISTORY_PAGE_SIZE = 40;
     // คำนวณสดทุกครั้ง เผื่อเปิดหน้าค้างไว้ข้ามปี
     const currentYearBE = () => new Date().getFullYear() + 543;
@@ -2533,7 +2533,7 @@
     async function fetchBootstrapData() {
       let res;
       try {
-        res = await apiCall('init');
+        res = await apiCall('init', { appUrl: location.origin + location.pathname.replace(/[^/]*$/, '') });
       } catch (err) {
         if (err.code !== 'UNCERTAIN') throw err;
         res = await apiCall('init'); // อ่านข้อมูลอย่างเดียว ลองซ้ำได้อย่างปลอดภัย
@@ -3900,12 +3900,13 @@
       const n = Object.keys(cart).length;
       if (!n) return toast('รายการจากแชตไม่มีของพอให้เบิก', true);
       if (cid) storageSet(localStorage, CHAT_CART_KEY, JSON.stringify(used.concat(cid).slice(-30)));
-      const replaced = Object.keys(state.cart).length;
-      state.cart = cart;
+      const replaced = cid ? Object.keys(state.cart).length : 0;
+      state.cart = cid ? cart : { ...cart, ...state.cart };
       switchTab('withdraw', false);
       showStep((document.getElementById('w-location').value || '').trim() ? 2 : 1);
       renderCart();
       saveDraftNow();
+      if (!cid) return toast(`เพิ่ม ${state.inventory.find(i => cart[i.SKU]).Item_Name} ในรายการเบิกแล้ว แก้จำนวนได้`);
       toast(`ใส่ของจากแชตให้แล้ว ${n} รายการ${replaced ? ' แทนของที่เลือกค้างไว้' : ''}${missed ? ` (ไม่มีของ ${missed} รายการ)` : ''}`);
     }
 
